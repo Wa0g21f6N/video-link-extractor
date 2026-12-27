@@ -292,16 +292,24 @@ def _run_simple(cmd: list[str], timeout: int = 75) -> tuple[int, str, str]:
 
 
 def _ytdlp_base(settings: dict) -> list[str]:
-    yt = config.ytdlp_path()
-    if not yt:
-        raise AppError(
-            "ENGINE", "缺少 yt-dlp 引擎",
-            hint="请使用完整发布包，或运行项目里的 安装依赖.bat。",
-        )
-    cmd = [
-        str(yt), "--ignore-config", "--no-warnings", "--no-colors",
+    if config.ytdlp_module_available():
+        cmd = [sys.executable, "-m", "yt_dlp"]
+    else:
+        yt = config.ytdlp_path()
+        if not yt:
+            raise AppError(
+                "ENGINE", "缺少 yt-dlp 引擎",
+                hint="请使用完整发布包，或运行项目里的 安装依赖.bat。",
+            )
+        cmd = [str(yt)]
+    cmd += [
+        "--ignore-config", "--no-warnings", "--no-colors",
         "--socket-timeout", "25", "--retries", "3", "--fragment-retries", "3",
     ]
+    js = config.js_runtime_path()
+    if js:
+        runtime = "quickjs" if js.name.lower().startswith(("qjs", "quickjs")) else "node"
+        cmd += ["--js-runtimes", f"{runtime}:{js}"]
     cp = config.cookies_path()
     if cp:
         cmd += ["--cookies", cp]
@@ -309,84 +317,6 @@ def _ytdlp_base(settings: dict) -> list[str]:
     if proxy:
         cmd += ["--proxy", proxy]
     return cmd
-
-
-YOUTUBE_FALLBACK_CLIENTS = ("android_vr", "ios", "web_creator")
-_YOUTUBE_HOST_RE = re.compile(
-    r"^https?://([^/]+\.)?(youtube\.com|youtube-nocookie\.com|youtu\.be)(:\d+)?([/?#]|$)",
-    re.I,
-)
-
-
-def _is_youtube_url(url: str) -> bool:
-    return bool(_YOUTUBE_HOST_RE.match((url or "").strip()))
-
-
-def _looks_like_bot_check(text: str) -> bool:
-    low = (text or "").lower()
-    return any(k in low for k in (
-        "sign in to confirm", "not a bot", "confirm you're not a bot",
-        "confirm you’re not a bot", "verify you are human", "captcha",
-    ))
-
-
-def _parse_ytdlp_json(text: str) -> dict | None:
-    text = (text or "").strip()
-    if not text:
-        return None
-    try:
-        data = json.loads(text)
-        if isinstance(data, dict):
-            return data
-    except Exception:
-        pass
-    for line in reversed(text.splitlines()):
-        line = line.strip()
-        if not line.startswith("{"):
-            continue
-        try:
-            data = json.loads(line)
-            if isinstance(data, dict):
-                return data
-        except Exception:
-            continue
-    return None
-
-
-def _ytdlp_info_has_media(info: dict) -> bool:
-    """True when a YouTube fallback response contains real audio/video, not storyboards."""
-    if not isinstance(info, dict):
-        return False
-    entries = [e for e in info.get("entries") or [] if isinstance(e, dict)] if isinstance(info.get("entries"), list) else []
-    eff = entries[0] if entries else info
-    formats = eff.get("formats") or info.get("formats") or []
-    if not isinstance(formats, list):
-        return False
-    for f in formats:
-        if not isinstance(f, dict):
-            continue
-        vcodec = f.get("vcodec")
-        acodec = f.get("acodec")
-        v_ext = str(f.get("video_ext") or "").lower()
-        a_ext = str(f.get("audio_ext") or "").lower()
-        if vcodec not in (None, "none") or acodec not in (None, "none"):
-            return True
-        if v_ext not in ("", "none") or a_ext not in ("", "none"):
-            return True
-        if not any(k in f for k in ("vcodec", "acodec", "video_ext", "audio_ext")):
-            if str(f.get("ext") or "").lower() in VIDEO_EXTS or str(f.get("ext") or "").lower() in AUDIO_EXTS:
-                return True
-    return False
-
-
-def _ytdlp_probe_extra(probe: dict) -> list[str]:
-    """Reuse the YouTube client that succeeded during probing for later downloads."""
-    if probe.get("platform") != "youtube":
-        return []
-    client = str(probe.get("_ytdlp_client") or "")
-    if re.fullmatch(r"[a-z0-9_]+", client):
-        return ["--extractor-args", f"youtube:player_client={client}"]
-    return []
 
 
 def _gallery_base(settings: dict) -> list[str]:
@@ -418,16 +348,17 @@ def classify_engine_error(text: str, platform: str | None = None, engine: str = 
     if has("widevine", "playready", "drm"):
         return AppError("DRM", "该内容受 DRM 版权保护，无法提取", "请选择公开、未加密的作品。", detail)
     if has("sign in to confirm", "not a bot", "captcha", "verify you are human", "人机验证", "confirm you’re not a bot"):
-        if platform == "youtube":
-            return AppError(
-                "VERIFY", "YouTube 要求登录确认，当前网络出口被判定需要额外验证",
-                "视频本身通常仍然公开，但 YouTube 限制了当前网络出口的免登录访问。软件已自动尝试多个播放客户端；仍失败时，请在设置里导入已登录 YouTube 的 cookies.txt（含 youtube.com），或切换可用的代理节点 / 网络后重试。",
-                detail,
-            )
         return AppError(
             "VERIFY", "平台要求人机验证，当前网络被判定为需要额外验证",
             "在设置里配置可用的代理后重试；如果仍失败，导入浏览器导出的 cookies.txt。", detail,
         )
+    if has("the page needs to be reloaded", "requested format is not available", "sabr streaming", "some formats may be missing"):
+        if platform == "youtube":
+            return AppError(
+                "VERIFY", "YouTube 登录态已读取，但没拿到可下载的视频直链",
+                "请重新导出最新的 YouTube cookies.txt 后重试；如果仍失败，请确认使用的是随包的最新引擎与 JS 运行时，或切换代理节点 / 网络后重试。",
+                detail,
+            )
     if has(
         "fresh cookies", "login required", "login_required", "please log in", "please login",
         "sign in to view", "not logged in", "checkpoint", "challenge_required", "unauthorized",
@@ -477,36 +408,28 @@ def classify_engine_error(text: str, platform: str | None = None, engine: str = 
 
 
 def _probe_ytdlp_raw(url: str, settings: dict) -> tuple[dict | None, str, int]:
-    def run(extra: list[str] | None = None, timeout: int = 30):
-        cmd = _ytdlp_base(settings) + (extra or []) + [
-            "-J", "--no-playlist", "--playlist-items", "1",
-            "--socket-timeout", "10", "--retries", "1", "--extractor-retries", "1", url,
-        ]
-        return _run_simple(cmd, timeout=timeout)
-
-    rc, out, err = run()
+    cmd = _ytdlp_base(settings) + [
+        "-J", "--no-playlist", "--playlist-items", "1",
+        "--socket-timeout", "10", "--retries", "1", "--extractor-retries", "1", url,
+    ]
+    rc, out, err = _run_simple(cmd, timeout=30)
     if rc == 0 and out.strip():
-        data = _parse_ytdlp_json(out)
-        if isinstance(data, dict):
-            return data, err, rc
-
-    primary_err = err or out
-    # YouTube increasingly rejects anonymous requests on some videos/exit IPs with
-    # "Sign in to confirm you're not a bot". The default player clients can fail
-    # while another public client still returns real formats, so retry those
-    # before surfacing the verification error. Storyboard-only responses are not
-    # accepted as a successful probe.
-    if _is_youtube_url(url) and _looks_like_bot_check(primary_err):
-        for client in YOUTUBE_FALLBACK_CLIENTS:
-            rc2, out2, err2 = run(
-                ["--ignore-no-formats-error", "--extractor-args", f"youtube:player_client={client}"],
-                timeout=22,
-            )
-            data = _parse_ytdlp_json(out2)
-            if isinstance(data, dict) and _ytdlp_info_has_media(data):
-                data["_ytdlp_client"] = client
-                return data, err2, rc2
-    return None, primary_err, rc
+        text = out.strip()
+        try:
+            data = json.loads(text)
+            if isinstance(data, dict):
+                return data, err, rc
+        except Exception:
+            for line in reversed(text.splitlines()):
+                line = line.strip()
+                if line.startswith("{"):
+                    try:
+                        data = json.loads(line)
+                        if isinstance(data, dict):
+                            return data, err, rc
+                    except Exception:
+                        continue
+    return None, err or out, rc
 
 
 def _gallery_dump_raw(url: str, settings: dict, timeout: int = 75) -> tuple[list[dict], str, int]:
@@ -892,8 +815,6 @@ def _build_from_ytdlp(info: dict, url: str, platform: str, settings: dict) -> di
         "webpage_url": raw_info.get("webpage_url") or url,
         "_media": {"max_height": max_height},
     }
-    if info.get("_ytdlp_client"):
-        probe["_ytdlp_client"] = str(info["_ytdlp_client"])
     return _finalize_probe(probe, platform)
 
 
@@ -2204,7 +2125,6 @@ def download_video_ytdlp(probe: dict, options: dict, dest_dir: Path, ctx) -> tup
     ]
     if ff:
         cmd += ["--ffmpeg-location", str(ff.parent)]
-    cmd += _ytdlp_probe_extra(probe)
     url = probe.get("resolved_url") or probe.get("url")
     # resolved_url may carry expired tokens for some sites; prefer the original URL when it is
     # not a canonical redirect supplied by the platform.
@@ -2263,7 +2183,6 @@ def download_audio_ytdlp(probe: dict, audio_format: str, dest_dir: Path, ctx) ->
     ]
     if ff:
         cmd += ["--ffmpeg-location", str(ff.parent)]
-    cmd += _ytdlp_probe_extra(probe)
     cmd.append(probe.get("resolved_url") or probe.get("url"))
     printed: list[str] = []
 
@@ -2534,7 +2453,6 @@ def download_subtitles(probe: dict, dest_dir: Path, ctx) -> list[Path]:
     ]
     if ff:
         cmd += ["--ffmpeg-location", str(ff.parent)]
-    cmd += _ytdlp_probe_extra(probe)
     cmd.append(probe.get("url") or probe.get("resolved_url"))
     rc, tail = ctx.run_stream(cmd)
     files = [

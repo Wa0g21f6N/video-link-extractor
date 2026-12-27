@@ -74,9 +74,10 @@ API 不暴露绝对文件路径下载，只能通过任务内结果索引访问�
 
 ## 引擎定位顺序
 
-`config.py` 中按以下顺序找可执行文件：
+`config.py` 中按以下顺序定位引擎：
 
-- yt-dlp：`LINKPICK_YTDLP` → `bin\yt-dlp.exe` → PATH → `C:\zzml\app\yt-dlp\yt-dlp.exe` → `~/.local/bin/yt-dlp`
+- yt-dlp（v1.0.5 起优先）：内置 `vendor\yt_dlp` Python 模块（2026.12.12），由 `runtime\python.exe -m yt_dlp` 调用；仅在模块缺失时回退传统可执行文件：`LINKPICK_YTDLP` → `bin\yt-dlp.exe` → PATH → `C:\zzml\app\yt-dlp\yt-dlp.exe` → `~/.local/bin/yt-dlp`
+- JS 运行时：`LINKPICK_JS_RUNTIME` → `bin\qjs.exe` → `bin\node.exe` → PATH 的 `qjs` / `node`；当前随包是 quickjs-ng 0.19.0，用于 yt-dlp-ejs 的 YouTube JS 挑战求解
 - ffmpeg / ffprobe：`LINKPICK_FFMPEG` / `LINKPICK_FFPROBE` → `bin\` → PATH → `C:\zzml\app\yt-dlp\` → 与已找到 ffmpeg 同目录
 
 **子进程环境**：`config.CHILD_ENV` 把 `TEMP` / `TMP` 指向 `data\tmp`。这是实测发现的重要细节：复制到项目目录的 PyInstaller 打包版 yt-dlp 在部分 Windows 环境中无法使用用户的漫游 Temp 目录，会报 `Could not create temporary directory!`；改到项目自己的数据目录后稳定。
@@ -102,7 +103,7 @@ runtime\python.exe -m unittest discover -s tests -v
 
 本机还执行过手工与脚本化验收（2026-12-27）：
 
-- API 端到端：抖音（直链 / 短链 / 图集）、B站（视频 / 独立 MP3 / M4A / opus 图文）、小红书（短链视频）、X（视频 / 动图 / 图片帖）、YouTube（视频 + 文案，字幕 429 自动跳过）、Instagram Reel。
+- API 端到端：抖音（直链 / 短链 / 图集）、B站（视频 / 独立 MP3 / M4A / opus 图文）、小红书（短链视频）、X（视频 / 动图 / 图片帖）、YouTube（视频 + 文案，字幕 429 自动跳过）、Instagram Reel；v1.0.5 追加 YouTube 带 cookies：`gdsUKphmB3Y` 完整 360P 视频 + 封面 + 文案 + 4 份字幕 + ZIP 与 `AcTym3OESBI` 解析（见 PLATFORMS.md）。
 - 设置：代理保存 / 非法值 / 重置，Cookie 上传 / 非法格式 / 生效 / 删除。
 - 任务：取消运行中的 1080P 任务并确认进程被终止；取消后重试成功；ZIP、Range 206、HEAD 200。
 - 界面：无头 Edge CDP 对桌面 1440×1050 与移动 390×844 完成解析 → 预览选项 → 提取 → 播放 / 灯箱 / 复制 → 设置弹窗的交互回归；捕获 0 条控制台 error。
@@ -118,11 +119,11 @@ runtime\python.exe -m unittest discover -s tests -v
 
 ## 打包发布
 
-发布包（`LinkPick-v1.0.4-portable.zip`）包含：
+发布包（`LinkPick-v1.0.5-portable.zip`）包含：
 
-- `app\`、`web\`、`tests\`、`docs\`（含截图）、`bin\yt-dlp.exe`、`vendor\`、`runtime\`、`licenses\`、启动脚本与安装脚本；
+- `app\`、`web\`、`tests\`、`docs\`（含截图）、`bin\qjs.exe`、`vendor\`（含 `yt_dlp` 2026.12.12、`yt_dlp_ejs` 0.9.0、gallery-dl 等）、`runtime\`、`licenses\`、启动脚本与安装脚本；
 - 不包含 `data\`（运行后自动创建）、`_scratch\`、`__pycache__`、`.pyc`；
-- FFmpeg 二进制不默认打包：启动器优先找本机已有 FFmpeg，缺失时用 `安装依赖.bat` 下载到 `bin\`。这样发布包约 25–30 MB，也避免把大型 GPL 二进制混入 MIT 主包。
+- FFmpeg 二进制不默认打包：启动器优先找本机已有 FFmpeg，缺失时用 `安装依赖.bat` 下载到 `bin\`。发布包约 30–35 MB；quickjs-ng 是轻量运行时（约 1.9 MB），不需要打包 Node.js。
 
 若需完全离线交付到另一台电脑，把本机的 `ffmpeg.exe` 与 `ffprobe.exe` 复制到 `bin\` 即可（需保留其 GPL/LGPL 许可与源码获取说明）。
 
@@ -133,15 +134,17 @@ runtime\python.exe -m unittest discover -s tests -v
 - 直接下载器会校验媒体类型与 ffprobe 结构；图片下载后检查大小与 magic/Content-Type，避免把跳转错误页当成图片保存。
 - 若以后开放局域网访问，需要增加认证、CSRF 防护，并对 `/api/image` 与 `file://` / 内网地址做更强的 SSRF 限制。
 
-## v1.0.4 YouTube 人机验证回退
+## v1.0.5 YouTube 引擎升级与单实例修复
 
-- `extract._probe_ytdlp_raw()`：首次 `yt-dlp -J` 失败后，仅当链接是 YouTube（`youtube.com` / `youtu.be` / `youtube-nocookie.com`）且错误文本命中 `sign in to confirm` / `not a bot` / `captcha` 等验证关键词时，依次用 `--ignore-no-formats-error --extractor-args youtube:player_client=<client>` 重试备用客户端 `YOUTUBE_FALLBACK_CLIENTS = ("android_vr", "ios", "web_creator")`。
-- `_ytdlp_info_has_media()` 检查返回的 `formats`：必须含真实音视频（非 `none` 的 `vcodec` / `acodec`、`video_ext` / `audio_ext`，或无 codec 元数据时的音视频扩展名）；只有 storyboard（`mhtml`）的响应会被拒绝，不会误当解析成功。
-- 成功时把使用的客户端写入内部字段 `info["_ytdlp_client"]`，`_build_from_ytdlp()` 将其复制到 probe；该字段被 `build_public_probe()` 的 `_` 前缀规则过滤，不会暴露给前端。
-- `_ytdlp_probe_extra(probe)` 仅对 `platform=="youtube"` 且 `_ytdlp_client` 合法的 probe 返回 `["--extractor-args", "youtube:player_client=<client>"]`；`download_video_ytdlp()`、`download_audio_ytdlp()`、`download_subtitles()` 在 URL 前追加这组参数，保持解析与下载使用同一客户端。
-- `classify_engine_error()` 的 VERIFY 分支对 YouTube 使用专属文案与提示：说明视频可能仍然公开，但当前网络出口被要求登录确认；软件已尝试备用客户端；仍失败需导入已登录 YouTube 的 `cookies.txt` 或切换代理节点/网络。
-- 测试：`ErrorClassificationTests.test_youtube_verify_hint_mentions_login_and_proxy`、`YoutubeFallbackTests` 三项（备用客户端回退、storyboard 拒绝、非 YouTube / 非验证错误不触发回退）；共 42 项通过。
-- 实测（2026-12-27）：普通视频 `dQw4w9WgXcQ` 仍正常；目标 `AcTym3OESBI` 在当前网络出口被 YouTube 强制登录，当前 bundled yt-dlp、最新版 2026.12.12（含 JS/ejs）、全部 15 个免登录客户端、全新无登录 Edge 均被拒绝；因此该视频需要 cookies 或不同代理出口，不能靠客户端回退绕过登录要求。
+- 背景：v1.0.3 随包 yt-dlp 2026.08.19 对带账号 cookies 的 YouTube 视频会进入 SABR-only 流式实验，拿不到直链，报 `The page needs to be reloaded.` 或 `Requested format is not available`；旧版错误分类只落到通用 `ENGINE`。
+- 引擎：`vendor/yt_dlp` 升级为 PyPI wheel **yt-dlp 2026.12.12**，同时放入 `yt-dlp-ejs 0.9.0` 与 `bin/qjs.exe`（quickjs-ng 0.19.0）。
+- `extract._ytdlp_base()`：当 `config.ytdlp_module_available()` 时命令前缀为 `[sys.executable, "-m", "yt_dlp"]`；检测到 `config.js_runtime_path()` 后追加 `--js-runtimes quickjs:<path>`（Node 则 `node:<path>`），保留 cookies、proxy 等参数。
+- `config.py`：新增 `ytdlp_module_available()`、`ytdlp_version()`、`js_runtime_path()`；`get_engines()` 优先报告内置模块版本与路径，并附带 `javascript` 路径；旧 `ytdlp_path()` 仅作为兼容回退。
+- `classify_engine_error()`：在 `platform == "youtube"` 时把 `the page needs to be reloaded`、`requested format is not available`、`sabr streaming` 等归类为 `VERIFY`，提示重新导出 cookies、确认完整发布包的引擎/JS 运行时或切换代理。
+- 单实例：`app/server.py` 的 `_LinkPickServer.allow_reuse_address = os.name != "nt"`。Windows 上关闭端口复用后，第二个实例绑定 17890 会触发原有「端口已被占用，直接打开已有地址」分支，避免两个数据目录随机响应请求导致 cookies / 设置错位。
+- 打包：`setup.ps1` 不再下载 `yt-dlp.exe`，改为检查 `vendor\yt_dlp` 并在缺少 `bin\qjs.exe` 时下载 quickjs-ng；`THIRD_PARTY_NOTICES.md` 与 `licenses/` 增加 yt-dlp-ejs、quickjs-ng 及 yt-dlp 许可证。
+- 测试（共 42 项）：`test_ytdlp_module_and_js_runtime_present`、`test_ytdlp_base_uses_python_module_and_quickjs`、`test_youtube_missing_direct_formats_error`、`test_windows_second_server_instance_is_refused`。
+- 实测：带 cookies 解析 `gdsUKphmB3Y` 成功（23 个真实音视频格式，最高 1080P），完整任务 `video + cover + caption` 成功：360P H.264/AAC 视频 72,103,370 B、封面 JPG 213,388 B、文案 + 4 份字幕、ZIP 72,340,871 B；`AcTym3OESBI` 解析成功（40 个真实格式，最高 4050P 档位，界面 H.264 可选最高 720P）。
 
 ## v1.0.3 视频封面
 

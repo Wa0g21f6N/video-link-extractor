@@ -16,7 +16,7 @@ if str(ROOT) not in sys.path:
 from app import config, extract  # noqa: E402
 from app.httpkit import AppError  # noqa: E402
 from app.platforms import detect_platform  # noqa: E402
-from app.server import Handler  # noqa: E402
+from app.server import Handler, _LinkPickServer  # noqa: E402
 
 
 class UrlTests(unittest.TestCase):
@@ -81,85 +81,17 @@ class ErrorClassificationTests(unittest.TestCase):
                 self.assertTrue(err.message)
                 self.assertTrue(err.hint)
 
-    def test_youtube_verify_hint_mentions_login_and_proxy(self):
+    def test_youtube_missing_direct_formats_error(self):
         err = extract.classify_engine_error(
-            "ERROR: [youtube] AcTym3OESBI: Sign in to confirm you're not a bot. Use --cookies-from-browser",
+            "ERROR: [youtube] gdsUKphmB3Y: The page needs to be reloaded.",
             "youtube",
             "yt-dlp",
         )
         self.assertEqual(err.code, "VERIFY")
         self.assertIn("YouTube", err.message)
         self.assertIn("cookies.txt", err.hint)
-        self.assertIn("代理", err.hint)
-
-
-class YoutubeFallbackTests(unittest.TestCase):
-    URL = "https://www.youtube.com/watch?v=abc123"
-    BOT_ERROR = "ERROR: [youtube] abc123: Sign in to confirm you're not a bot. Use --cookies-from-browser"
-
-    @mock.patch("app.extract._run_simple")
-    def test_fallback_uses_alternative_client_with_real_formats(self, run):
-        info = {
-            "title": "备用客户端视频",
-            "formats": [
-                {"format_id": "18", "ext": "mp4", "height": 360, "vcodec": "avc1", "acodec": "mp4a"},
-                {"format_id": "sb0", "ext": "mhtml", "height": 180, "vcodec": "none", "acodec": "none"},
-            ],
-            "thumbnail": "https://i.ytimg.com/vi/abc123/hqdefault.jpg",
-        }
-        run.side_effect = [
-            (1, "", self.BOT_ERROR),
-            (0, json.dumps(info), ""),
-        ]
-        data, err, rc = extract._probe_ytdlp_raw(self.URL, {"proxy": ""})
-        self.assertEqual(run.call_count, 2)
-        self.assertEqual(data["_ytdlp_client"], "android_vr")
-        self.assertEqual(rc, 0)
-        fallback_cmd = run.call_args_list[1][0][0]
-        self.assertIn("youtube:player_client=android_vr", fallback_cmd)
-        self.assertIn("--ignore-no-formats-error", fallback_cmd)
-        probe = extract._build_from_ytdlp(data, self.URL, "youtube", {"proxy": ""})
-        self.assertTrue(probe["has_video"])
-        self.assertEqual(probe["_ytdlp_client"], "android_vr")
-        self.assertNotIn("_ytdlp_client", extract.build_public_probe(probe))
-        self.assertEqual(extract._ytdlp_probe_extra(probe), ["--extractor-args", "youtube:player_client=android_vr"])
-
-    @mock.patch("app.extract._run_simple")
-    def test_fallback_rejects_storyboards_and_keeps_bot_error(self, run):
-        storyboard = {
-            "title": "只有预览图",
-            "formats": [
-                {"format_id": "sb0", "ext": "mhtml", "height": 180, "vcodec": "none", "acodec": "none", "protocol": "mhtml"},
-                {"format_id": "sb1", "ext": "mhtml", "height": 90, "vcodec": "none", "acodec": "none", "protocol": "mhtml"},
-            ],
-        }
-        run.side_effect = [
-            (1, "", self.BOT_ERROR),
-            (0, json.dumps(storyboard), ""),
-            (0, json.dumps(storyboard), ""),
-            (0, json.dumps(storyboard), ""),
-        ]
-        data, err, rc = extract._probe_ytdlp_raw(self.URL, {"proxy": ""})
-        self.assertIsNone(data)
-        self.assertIn("not a bot", err)
-        self.assertEqual(rc, 1)
-        self.assertEqual(run.call_count, 1 + len(extract.YOUTUBE_FALLBACK_CLIENTS))
-        self.assertFalse(extract._ytdlp_info_has_media(storyboard))
-
-    @mock.patch("app.extract._run_simple")
-    def test_fallback_only_runs_for_youtube_bot_errors(self, run):
-        non_youtube = "https://example.com/video/abc"
-        run.return_value = (1, "", self.BOT_ERROR)
-        data, err, rc = extract._probe_ytdlp_raw(non_youtube, {"proxy": ""})
-        self.assertIsNone(data)
-        self.assertEqual(run.call_count, 1)
-        run.reset_mock()
-        run.return_value = (1, "", "ERROR: [youtube] abc123: Video unavailable")
-        data, err, rc = extract._probe_ytdlp_raw(self.URL, {"proxy": ""})
-        self.assertIsNone(data)
-        self.assertEqual(run.call_count, 1)
-        self.assertEqual(extract._ytdlp_probe_extra({"platform": "bilibili", "_ytdlp_client": "android_vr"}), [])
-
+        other = extract.classify_engine_error("ERROR: Requested format is not available.", "bilibili", "yt-dlp")
+        self.assertEqual(other.code, "ENGINE")
 
 class HelperTests(unittest.TestCase):
     def test_parse_count(self):
@@ -207,6 +139,26 @@ class HelperTests(unittest.TestCase):
         )
         self.assertEqual(extract.cover_urls_for({"_cover_remote": "https://img.example/c.jpg"}), ["https://img.example/c.jpg"])
         self.assertEqual(extract.cover_urls_for({}), [])
+
+    def test_ytdlp_module_and_js_runtime_present(self):
+        self.assertTrue(config.ytdlp_module_available())
+        self.assertEqual(config.ytdlp_version(), "2026.12.12")
+        runtime = config.js_runtime_path()
+        self.assertIsNotNone(runtime)
+        self.assertEqual(runtime.name.lower(), "qjs.exe")
+
+    def test_ytdlp_base_uses_python_module_and_quickjs(self):
+        cmd = extract._ytdlp_base({"proxy": ""})
+        self.assertEqual(cmd[:3], [sys.executable, "-m", "yt_dlp"])
+        self.assertIn("--js-runtimes", cmd)
+        runtime = cmd[cmd.index("--js-runtimes") + 1]
+        self.assertTrue(runtime.startswith("quickjs:"))
+        self.assertTrue(runtime.lower().endswith("qjs.exe"))
+        self.assertIn("--ignore-config", cmd)
+
+    def test_windows_second_server_instance_is_refused(self):
+        if os.name == "nt":
+            self.assertFalse(_LinkPickServer.allow_reuse_address)
 
 
 class ProbeBuilderTests(unittest.TestCase):

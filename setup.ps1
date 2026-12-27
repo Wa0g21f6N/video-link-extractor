@@ -41,13 +41,18 @@ if (-not (Test-Path (Join-Path $root "vendor\gallery_dl"))) {
 }
 Write-Host "[OK] gallery-dl 图片引擎已就绪"
 
-$yt = Join-Path $bin "yt-dlp.exe"
-if (-not (Test-Path $yt)) {
-  Write-Host "[..] 未找到 yt-dlp，正在下载…"
-  Get-File "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe" $yt
-  Write-Host "[OK] yt-dlp 已安装到 bin\yt-dlp.exe"
+if (-not (Test-Path (Join-Path $root "vendor\yt_dlp"))) {
+  throw "缺少 vendor\yt_dlp，请使用完整发布包，不要只复制单个脚本。"
+}
+Write-Host "[OK] yt-dlp 2026.12.12 Python 模块已就绪"
+
+$qjs = Join-Path $bin "qjs.exe"
+if (-not (Test-Path $qjs)) {
+  Write-Host "[..] 未找到 JS 运行时 quickjs，正在下载…"
+  Get-File "https://github.com/quickjs-ng/quickjs/releases/download/v0.19.0/qjs-windows-x86_64.exe" $qjs
+  Write-Host "[OK] quickjs 已安装到 bin\qjs.exe"
 } else {
-  Write-Host "[OK] yt-dlp 已存在于 bin\yt-dlp.exe"
+  Write-Host "[OK] quickjs JS 运行时已存在于 bin\qjs.exe"
 }
 
 if (-not $SkipFFmpeg) {

@@ -4,7 +4,7 @@
 
 不需要注册账号 不需要云端服务 提取结果直接保存在你的电脑里 界面是一个本地 Web 应用（`http://127.0.0.1:17890`） 全部提取能力来自本机安装的开源引擎
 
-> **下载即用（普通用户）**：请前往本仓库的 **Releases** 页面 下载 `LinkPick-v1.0.4-portable.zip`（约 31.5 MB） 解压后双击 `启动拾取.bat` 本仓库的源码不包含便携 Python 运行时 yt-dlp 可执行文件与 gallery-dl 依赖；直接克隆源码开发请按下方「从源码运行」自行安装依赖
+> **下载即用（普通用户）**：请前往本仓库的 **Releases** 页面 下载 `LinkPick-v1.0.5-portable.zip`（约 18.5 MB） 解压后双击 `启动拾取.bat` 本仓库的源码不包含便携 Python 运行时 随包引擎与 quickjs 运行时；直接克隆源码开发请按下方「从源码运行」自行安装依赖
 
 ![拾取 LinkPick 首页](docs/screenshots/home.png)
 
@@ -26,7 +26,7 @@
 
 ### 直接使用（Windows 便携包 推荐）
 
-以下步骤适用于从 Releases 下载的 `LinkPick-v1.0.4-portable.zip`（或解压后的便携目录）
+以下步骤适用于从 Releases 下载的 `LinkPick-v1.0.5-portable.zip`（或解压后的便携目录）
 
 1. 双击 **`启动拾取.bat`**
 2. 浏览器自动打开 <http://127.0.0.1:17890>（没弹出就手动打开这个地址）
@@ -35,7 +35,7 @@
 
 更简短的纯文本版操作说明见压缩包内的 **`使用说明.txt`**（`README.md` 为完整文档）
 
-便携包内已附带 Python yt-dlp gallery-dl；**FFmpeg / FFprobe 不随包附带** 首次使用请双击 **`安装依赖.bat`**：它会检查 `bin\` 与 `PATH` 缺少的 yt-dlp 和 FFmpeg 会下载到 `bin\`（约 100–150 MB） 如果本机 PATH 里已有 FFmpeg 可以跳过这一步
+便携包内已附带 Python yt-dlp（2026.12.12 模块） yt-dlp-ejs quickjs-ng gallery-dl；**FFmpeg / FFprobe 不随包附带** 首次使用请双击 **`安装依赖.bat`**：它会检查 `bin\` 与 `PATH` 缺少的 quickjs / FFmpeg 会下载到 `bin\`（FFmpeg 约 100–150 MB） 如果本机 PATH 里已有 FFmpeg 可以跳过这一步
 
 ### 从源码运行（开发者）
 
@@ -43,12 +43,14 @@
 
 - Windows 10/11 x64 Python 3.12（安装时勾选 Add python.exe to PATH）
 - FFmpeg / FFprobe（可执行 `winget install Gyan.FFmpeg` 或手动下载后加入 PATH）
-- yt-dlp.exe（从 yt-dlp Releases 下载后加入 PATH）
+- quickjs-ng 的 `qjs.exe`（从 quickjs-ng Releases 下载后放入 `bin\` 或加入 PATH；也可以使用 Node.js）
 
 ```bat
 python -m pip install -r requirements.txt
 python run.py --no-open --port 17890
 ```
+
+`requirements.txt` 已包含 yt-dlp 2026.12.12 与 yt-dlp-ejs 0.9.0；用 pip 安装后 `run.py` 会优先调用当前 Python 的 `yt_dlp` 模块 并使用 `qjs.exe` 或 Node.js 求解 YouTube 的 JS 挑战
 
 `启动拾取.bat` `停止拾取.bat` `安装依赖.bat` `setup.ps1` 是随便携包提供的辅助脚本；从源码运行时直接用上面的 Python 命令即可
 
@@ -96,7 +98,7 @@ data\jobs\<任务ID>\
 | 哔哩哔哩 | ✅ | ✅ opus 图文 | ✅ | ✅ | yt-dlp + gallery-dl + FFmpeg | 实测 417 秒视频 360P 独立 MP3 M4A 图文动态；普通视频不提供图片 |
 | 小红书 | ✅ | ✅ 图文（同一套 SSR 解析） | ✅ | ✅ | 公开笔记页 SSR + 直链 | 实测短链视频 304.8 秒 / 640×1138 完整取回视频 + MP3 + 文案；链接需带最新 `xsec_token` 登录墙内容需 Cookie |
 | 豆包 | — | ✅ 生图原图 | ✅ 提示词 / 对话文案 | — | 公开分享页 SSR（`data-fn-args` 中的 `shareInfo`） | 实测链接 `x8GRRwoq1dGlkJIov`：1 张 2048×2048 PNG 无水印原图 + 提示词文案；另实测 5 图生图分享 全部成功 |
-| YouTube | ✅ | — | ✅ | ✅ | yt-dlp + FFmpeg | 实测 360P 视频与文案；字幕请求当时被平台 429 限流 任务自动跳过字幕并保留文案；部分视频会要求登录确认 v1.0.4 起自动尝试备用播放客户端 全部失败时需导入 `cookies.txt` 或更换代理出口 |
+| YouTube | ✅ | — | ✅ | ✅ | yt-dlp 2026.12.12 + yt-dlp-ejs + quickjs + FFmpeg | 实测带 cookies 解析 `gdsUKphmB3Y`（最高 1080P H.264）与 `AcTym3OESBI`（最多 4050P 格式）；360P 视频+封面+文案+4 份字幕完整成功；未登录时部分视频仍会要求验证 需代理或 `cookies.txt` |
 | X / Twitter | ✅ | ✅ 图片帖 | ✅ | ✅ 有音轨时 | yt-dlp（视频）+ gallery-dl（图片） | 实测 NASA 视频（含 MP3） 动图 单图帖；图文作品需要 galleries 引擎可用 |
 | Instagram | ✅ Reels / 视频 | ⚠️ 通常需 Cookie | ✅ | ✅ | yt-dlp + gallery-dl | 实测公开 Reel 视频；公开图片帖与轮播图通常需要登录态 `cookies.txt` |
 | 微博 | ✅ | ✅ | ✅ | ✅ | yt-dlp / gallery-dl / 公开解析接口兜底 | 由引擎适配 未在本机逐条实测 |
@@ -122,7 +124,7 @@ data\jobs\<任务ID>\
 2. 仍失败时 用浏览器扩展（例如 *Get cookies.txt LOCALLY*）导出 Netscape 格式的 `cookies.txt` 在设置里导入后重试
 3. `cookies.txt` 相当于登录凭证 只保存在本机 `data\` 不要发给别人；不用时可在设置里一键移除
 
-v1.0.4 起 YouTube 返回 `Sign in to confirm you're not a bot` 时 软件会先自动尝试 `android_vr` `ios` `web_creator` 等备用播放客户端；备用客户端返回的格式会沿用（视频 音频和字幕都复用同一客户端） 如果 YouTube 强制要求登录 所有免登录客户端都会被拒绝 此时不是解析故障：需要导入已登录 YouTube 的 `cookies.txt`（含 `youtube.com`） 或在设置里更换可用的代理节点 / 网络出口
+v1.0.5 起 YouTube 使用 **yt-dlp 2026.12.12 + yt-dlp-ejs 0.9.0 + quickjs-ng 0.19.0** 随包引擎；带有效 YouTube cookies 时可解决旧版 yt-dlp 账号态视频的 SABR 无直链问题（典型报错 `The page needs to be reloaded` / `Requested format is not available`） 如果仍遇到这类错误 请确认使用的是完整 v1.0.5 发布包 重新导出最新 YouTube cookies 并保持设置里的代理可用
 
 ## 截图
 
@@ -156,8 +158,8 @@ linkpick\
     store.py             任务与探测缓存持久化
     server.py            本地 HTTP 服务与 API
   web\                   无构建依赖的单页前端（HTML / CSS / JS）
-  bin\yt-dlp.exe         随便携包附带的 yt-dlp（源码仓库不包含）
-  vendor\                gallery-dl 及纯 Python 依赖（源码仓库不包含）
+  bin\qjs.exe            随包附带的 quickjs-ng JS 运行时（源码仓库不包含）
+  vendor\                yt-dlp 2026.12.12 yt-dlp-ejs gallery-dl 及纯 Python 依赖（源码仓库不包含）
   runtime\               便携 Python 3.12 嵌入版（源码仓库不包含）
   tests\                 后端单元测试
   docs\                  平台说明 开发文档 截图
@@ -178,7 +180,9 @@ linkpick\
 
 | 项目 | 用途 | 许可 |
 | --- | --- | --- |
-| [yt-dlp](https://github.com/yt-dlp/yt-dlp) | 视频 / 音频 / 字幕提取主引擎 | Unlicense |
+| [yt-dlp](https://github.com/yt-dlp/yt-dlp) 2026.12.12 | 视频 / 音频 / 字幕提取主引擎（`vendor/yt_dlp`） | Unlicense |
+| [yt-dlp-ejs](https://github.com/yt-dlp/ejs) 0.9.0 | yt-dlp 的 YouTube JS 挑战求解脚本 | Unlicense AND MIT AND ISC |
+| [quickjs-ng](https://github.com/quickjs-ng/quickjs) 0.19.0 | 执行 yt-dlp-ejs 的轻量 JS 运行时（`bin/qjs.exe`） | MIT |
 | [FFmpeg](https://ffmpeg.org/) | 合流 转码 音频分离 字幕转换 | GPL / LGPL（取决于构建版本） |
 | [gallery-dl](https://github.com/mikf/gallery-dl) | X / Instagram / 微博 / TikTok 等图片帖与图库 | GPL-2.0-or-later |
 | [Python](https://www.python.org/) 3.12 嵌入版 | 本地运行时 | PSF License |
@@ -198,16 +202,19 @@ python -m unittest discover -s tests -v
 python run.py --no-open --port 17890 --data data-dev
 ```
 
-本机实测（2026-12-27）：单元测试 42 项通过；API 端到端实测抖音视频 / 图集 / 短链 B 站视频 / 音频 / opus 小红书视频 豆包单图 / 五图分享 X 视频 / 动图 / 图片帖 YouTube 视频与文案 Instagram Reel 以及设置 Cookie 导入移除 Range 下载 ZIP 取消与重试；并用无头 Edge 对桌面端与移动端界面做了交互回归与截图检查（0 控制台错误） 六个视频平台（抖音 / B站 / X / 小红书 / Instagram / YouTube）的“视频 + 自动封面”组合均实测成功 v1.0.4 另实测：普通 YouTube 视频正常；链接 `youtu.be/AcTym3OESBI` 在当前代理出口被 YouTube 强制要求登录（当前 yt-dlp 最新版 2026.12.12 全部 15 个免登录客户端和无登录 Edge 均被拒绝） 备用客户端回退不会绕过登录要求
+本机实测（2026-12-27）：单元测试 42 项通过；API 端到端实测抖音视频 / 图集 / 短链 B 站视频 / 音频 / opus 小红书视频 豆包单图 / 五图分享 X 视频 / 动图 / 图片帖 YouTube 视频与文案 Instagram Reel 以及设置 Cookie 导入移除 Range 下载 ZIP 取消与重试；并用无头 Edge 对桌面端与移动端界面做了交互回归与截图检查（0 控制台错误） 六个视频平台（抖音 / B站 / X / 小红书 / Instagram / YouTube）的“视频 + 自动封面”组合均实测成功 v1.0.5 实测：带已导入的 YouTube cookies `gdsUKphmB3Y` 解析成功（23 个真实音视频格式 最高 1080P）并完整下载 360P 视频（72,103,370 B H.264/AAC 880.1 秒）+ 封面 JPG（213,388 B）+ 文案 + 4 份 SRT 字幕 + ZIP（72,340,871 B）；`AcTym3OESBI` 解析成功（40 个真实格式 最高 4050P 档位 界面 H.264 可达最高 720P）
 
 ## 更新记录
 
-### v1.0.4（2026-12-27）
+### v1.0.5（2026-12-27）
 
-- 修复 YouTube 人机验证场景的解析韧性：当 yt-dlp 默认客户端返回 `Sign in to confirm you're not a bot` 时 自动依次尝试 `android_vr` `ios` `web_creator` 备用播放客户端；只接受包含真实音视频格式的结果 拒绝只有 storyboard 预览图的伪成功
-- 记录实际成功的备用客户端（内部字段 `_ytdlp_client`） 下载视频 提取音频和下载字幕时复用同一客户端 避免“解析成功但下载时又触发验证”
-- 改进 YouTube 验证错误提示：明确说明视频公开但当前网络出口被 YouTube 限制 软件已尝试多个客户端；仍失败需导入已登录 YouTube 的 `cookies.txt` 或更换代理节点/网络
-- 新增 4 项测试（备用客户端回退 storyboard 拒绝 非 YouTube / 非验证错误不触发回退 错误提示） 共 42 项单元测试全部通过 普通 YouTube 视频实测正常；目标视频 `AcTym3OESBI` 在本机当前网络出口被 YouTube 强制登录 属于平台限制 软件会给出明确指引而不是误报链接失效
+- 修复带 YouTube 登录态 cookies 后部分视频解析失败（此前 v1.0.3 表现为 `The page needs to be reloaded.` 被误归类为普通 `ENGINE` 错误）：
+  - 升级引擎为 **yt-dlp 2026.12.12** 以 Python 模块形式放在 `vendor/yt_dlp`；新增 **yt-dlp-ejs 0.9.0** 与 **quickjs-ng 0.19.0**（`bin/qjs.exe` 约 1.9 MB）；
+  - `extract._ytdlp_base()` 改用 `runtime\python.exe -m yt_dlp` 并自动追加 `--js-runtimes quickjs:<bin\qjs.exe>` 使 yt-dlp-ejs 能求解 YouTube 的 JS 挑战并拿到直链；
+  - 将 `The page needs to be reloaded` `Requested format is not available` SABR-only 等 YouTube 账号态无直链错误归类为 `VERIFY` 给出重新导出 cookies / 检查引擎与 JS 运行时 / 切换代理的明确提示；
+  - 修复 Windows 下同一端口可被多个拾取实例同时监听的问题：`_LinkPickServer.allow_reuse_address = False` 重复启动时会复用已运行实例 不再让设置 cookies 和任务随机落到不同数据目录；
+  - 更新 `setup.ps1` 引擎状态显示 第三方声明与许可证文件；新增 4 项测试（模块/JS 运行时 `_ytdlp_base` SABR 错误分类 单实例监听） 共 42 项通过
+- 备注：v1.0.4 的“备用客户端自动回退”尝试已撤回（对强制登录的视频无效） 本版采用升级 yt-dlp + 内置 JS 运行时的方案；v1.0.3 的全部视频封面功能完整保留
 
 ### v1.0.3（2026-12-27）
 

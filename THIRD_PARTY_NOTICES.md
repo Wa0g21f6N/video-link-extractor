@@ -6,7 +6,9 @@
 
 | 组件 | 版本 | 用途 | 许可 | 项目地址 |
 | --- | --- | --- | --- | --- |
-| yt-dlp (`bin/yt-dlp.exe`) | 2026.08.19 | 视频 / 音频 / 字幕提取引擎，独立可执行文件 | Unlicense | <https://github.com/yt-dlp/yt-dlp> |
+| yt-dlp (`vendor/yt_dlp`) | 2026.12.12 | 视频 / 音频 / 字幕提取引擎，Python 模块（未修改的 PyPI wheel） | Unlicense | <https://github.com/yt-dlp/yt-dlp> |
+| yt-dlp-ejs (`vendor/yt_dlp_ejs`) | 0.9.0 | yt-dlp 的 YouTube JS 挑战求解脚本（未修改的 PyPI wheel） | Unlicense AND MIT AND ISC | <https://github.com/yt-dlp/ejs> |
+| quickjs-ng (`bin/qjs.exe`) | 0.19.0 | 执行 yt-dlp-ejs 的轻量 JavaScript 运行时，Windows x86_64 | MIT | <https://github.com/quickjs-ng/quickjs> |
 | gallery-dl (`vendor/gallery_dl`) | 1.32.23 | 图片帖 / 图库提取引擎，独立子进程调用 | GPL-2.0-or-later | <https://github.com/mikf/gallery-dl> |
 | Python embeddable runtime (`runtime/`) | 3.12.10 | 本地 Python 运行时 | PSF License Agreement | <https://www.python.org/> |
 | requests | 2.34.2 | HTTP 客户端 | Apache-2.0 | <https://github.com/psf/requests> |
@@ -25,8 +27,11 @@
 - `idna-BSD-3-Clause.txt`
 - `certifi-MPL-2.0.txt`
 - `charset-normalizer-MIT.txt`
+- `yt-dlp-Unlicense.txt`
+- `yt-dlp-ejs-LICENSE.txt`
+- `quickjs-ng-LICENSE.txt`
 
-yt-dlp 的 Unlicense 声明、PySocks 的 BSD 声明可分别在各自项目仓库的 `LICENSE` 文件中查看；gallery-dl 的完整 GPL-2.0 文本已随 `licenses/gallery-dl-GPL-2.0.txt` 附上。gallery-dl 以未修改的 wheel 内容分发，其源码可由上述项目地址及 PyPI 获取。
+PySocks 的 BSD 声明可在其项目仓库的 `LICENSE` 文件中查看；yt-dlp、yt-dlp-ejs 的许可证由各自 wheel 的 `dist-info/licenses/LICENSE` 复制到 `licenses/`；quickjs-ng 的 MIT 许可证文本随 `licenses/quickjs-ng-LICENSE.txt` 附上。gallery-dl 的完整 GPL-2.0 文本已随 `licenses/gallery-dl-GPL-2.0.txt` 附上。上述 Python 包以未修改的 wheel 内容分发，其源码可由项目地址及 PyPI 获取。
 
 ## 运行时使用、默认不随包分发的组件
 

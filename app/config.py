@@ -23,7 +23,7 @@ SETTINGS_PATH = DATA_DIR / "settings.json"
 COOKIE_PATH = DATA_DIR / "cookies.txt"
 
 APP_NAME = "拾取 LinkPick"
-APP_VERSION = "1.0.4"
+APP_VERSION = "1.0.5"
 
 IS_WINDOWS = os.name == "nt"
 CREATE_NO_WINDOW = 0x08000000 if IS_WINDOWS else 0
@@ -102,6 +102,37 @@ def ytdlp_path() -> Path | None:
     )
 
 
+def ytdlp_module_available() -> bool:
+    try:
+        import yt_dlp  # noqa: F401
+        return True
+    except Exception:
+        return False
+
+
+def ytdlp_version() -> str:
+    try:
+        import yt_dlp
+        return str(getattr(getattr(yt_dlp, "version", None), "__version__", "") or "")
+    except Exception:
+        return ""
+
+
+def js_runtime_path() -> Path | None:
+    """JavaScript runtime used by yt-dlp-ejs to solve YouTube challenges."""
+    return _first_existing(
+        [
+            os.environ.get("LINKPICK_JS_RUNTIME"),
+            BIN_DIR / ("qjs.exe" if IS_WINDOWS else "qjs"),
+            BIN_DIR / ("node.exe" if IS_WINDOWS else "node"),
+            _which("qjs"),
+            _which("qjs.exe"),
+            _which("node"),
+            _which("node.exe"),
+        ]
+    )
+
+
 def ffmpeg_path() -> Path | None:
     exe = "ffmpeg.exe" if IS_WINDOWS else "ffmpeg"
     ytdlp = ytdlp_path()
@@ -176,14 +207,18 @@ def get_engines(refresh: bool = False) -> dict:
         if _engines_cache is not None and not refresh:
             return _engines_cache
         yt = ytdlp_path()
+        yt_module = ytdlp_module_available()
+        yt_version = ytdlp_version() if yt_module else (_run_version([str(yt), "--version"]) if yt else "")
+        js_runtime = js_runtime_path()
         ff = ffmpeg_path()
         fp = ffprobe_path()
         gv = gallery_version()
         engines = {
             "yt-dlp": {
-                "available": bool(yt),
-                "path": str(yt) if yt else "",
-                "version": _run_version([str(yt), "--version"]) if yt else "",
+                "available": bool(yt_module or yt),
+                "path": str(VENDOR_DIR / "yt_dlp") if yt_module else (str(yt) if yt else ""),
+                "version": yt_version,
+                "javascript": str(js_runtime) if js_runtime else "",
             },
             "ffmpeg": {
                 "available": bool(ff),

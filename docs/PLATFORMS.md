@@ -1,13 +1,16 @@
 # 平台解析路线与验证记录
 
-最后更新：2026-12-27（v1.0.4 新增 YouTube 人机验证备用客户端回退）。验证环境为中国大陆网络下的 Windows 11 x64；YouTube / X / Instagram 的可达性会随网络环境波动。
+最后更新：2026-12-27（v1.0.5 升级 YouTube 引擎与 JS 运行时）。验证环境为中国大陆网络下的 Windows 11 x64；YouTube / X / Instagram 的可达性会随网络环境波动。
 
-## YouTube 人机验证与客户端回退（v1.0.4）
+## YouTube 引擎升级（v1.0.5）
 
-- 默认 yt-dlp 客户端遇到 `Sign in to confirm you're not a bot`（日志命中人机验证关键词）时，`_probe_ytdlp_raw()` 仅对 YouTube 链接依次尝试 `android_vr`、`ios`、`web_creator` 备用客户端；每个回退调用加 `--ignore-no-formats-error` 以便拿到结构化响应，再用 `_ytdlp_info_has_media()` 确认返回了真实音视频而非只有 storyboard 缩略图（`mhtml` / `vcodec=none`），否则拒绝该结果并保留原始验证错误。
-- 备用客户端成功时，记录 `_ytdlp_client`（内部字段，不公开），下载视频 / 音频 / 字幕复用同一客户端（`_ytdlp_probe_extra()`）。
-- 全部客户端都被 YouTube 要求登录时，`classify_engine_error()` 返回 VERIFY 专属提示：视频本身可能仍然公开，但当前网络出口被限制；需导入含 `youtube.com` 的已登录 `cookies.txt` 或更换代理节点/网络。此回退不会绕过登录验证。
-- 实测（2026-12-27）：`dQw4w9WgXcQ` 正常；`AcTym3OESBI`（Tokyo, Japan | 8K HDR10）在本机代理出口下当前 bundled yt-dlp、最新 PyPI 2026.12.12（含 yt-dlp-ejs + Node）、15 个免登录客户端、全新无登录 Edge 均返回登录/机器人验证。无 cookies 时无法提取该视频，需用户登录态或另一出口。最新版无 JS 运行时默认只返回 visionos 低清格式，因此本版继续使用随包 yt-dlp 2026.08.19 并做客户端回退，不盲目替换引擎。
+- v1.0.3 的旧版 yt-dlp 2026.08.19 在导入 YouTube 账号 cookies 后，部分视频被 YouTube 强制使用 SABR-only 流式返回，没有可直接下载的 URL：调试日志出现 `Some web client https formats have been skipped as they are missing a URL`、`n challenge solving failed`、`The page needs to be reloaded.`，旧版错误分类只给出通用 `ENGINE`。
+- v1.0.5 使用内置 Python 模块 yt-dlp 2026.12.12 + yt-dlp-ejs 0.9.0 + quickjs-ng 0.19.0（`bin/qjs.exe`），在 `_ytdlp_base()` 中传 `--js-runtimes quickjs:<path>`，让 yt-dlp 能求解 JS 挑战、获取带签名/PO 令牌的直链。
+- 需要有效 YouTube cookies：从已登录且能播放视频的 YouTube 页面用 Cookie-Editor 导出 Netscape 格式 `cookies.txt`，至少包含 `LOGIN_INFO`、`__Secure-3PSID`、`__Secure-3PSIDTS`、`SAPISID` 等（不要分享文件）。
+- 实测（2026-12-27，本机代理出口 + 已导入 24 条 youtube.com cookies）：
+  - `gdsUKphmB3Y`：解析 OK，27 个格式中 23 个真实音视频格式，最高 1080P；完整任务（360P 视频 + 自动封面 + 文案）成功：视频 72,103,370 B（H.264 640×360, AAC, 880.1s）、封面 JPG 213,388 B、文案 + 4 份 SRT 字幕、ZIP 72,340,871 B；
+  - `AcTym3OESBI`：解析 OK，40 个真实格式，最高 4050P 档位（8K 视频源）；因软件默认优先 H.264，界面档位显示最高 720P。
+- 未登录或 cookies 过期时，部分视频仍会触发 `Sign in to confirm you're not a bot`，需重新导出 cookies 或使用可用代理。
 
 ## 视频封面（v1.0.3）
 

@@ -557,9 +557,17 @@ def _local_ip() -> str:
     return "127.0.0.1"
 
 
+class _LinkPickServer(ThreadingHTTPServer):
+    # On Windows SO_REUSEADDR allows two processes to bind the same port. That
+    # makes requests (settings, cookies, jobs) randomly hit different data
+    # folders, so refuse a second instance instead and open the existing app.
+    allow_reuse_address = os.name != "nt"
+    daemon_threads = True
+
+
 def create_server(host: str = "127.0.0.1", port: int = 17890) -> ThreadingHTTPServer:
     config.ensure_dirs()
-    httpd = ThreadingHTTPServer((host, port), Handler)
+    httpd = _LinkPickServer((host, port), Handler)
     httpd.daemon_threads = True
     httpd.state = State()  # type: ignore[attr-defined]
     return httpd
