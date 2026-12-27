@@ -1,0 +1,16 @@
+data/
+_scratch/
+dist/
+bin/
+runtime/
+vendor/
+__pycache__/
+*.pyc
+*.pyo
+*.zip
+*.log
+.env
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

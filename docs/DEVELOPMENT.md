@@ -1,0 +1,142 @@
+# 开发说明
+
+## 技术栈与设计目标
+
+- **零外部服务**：后端只使用 Python 标准库 + vendor 中的 requests；前端是无构建步骤的原生 HTML / CSS / JS，离线可用。
+- **便携运行时**：`runtime\` 为 Python 3.12.10 嵌入版；`python312._pth` 已加入 `..\vendor` 与 `..`，可直接运行 `runtime\python.exe run.py`。
+- **引擎隔离**：yt-dlp、FFmpeg、gallery-dl 都以独立子进程运行，解析元数据与下载媒体分离；错误统一经 `extract.classify_engine_error()` 转为带中文提示的 `AppError`。
+- **本地优先**：服务只监听 `127.0.0.1:17890`；任务、文件、Cookie、设置全部保存在 `data\`；删除任务按任务目录处理，不触碰其他路径。
+- **失败可解释**：错误对象包含 `code`、`message`、`hint` 和截断后的 `detail`；界面把「下一步怎么做」直接展示给用户。
+
+## 目录结构
+
+```text
+app\
+  config.py     路径常量、引擎定位、settings.json、cookies 解析、子进程环境
+  platforms.py  平台键、中文名、徽标、短链域名、Referer
+  httpkit.py    AppError / JobCancelled、requests 封装、流式下载、图片缓存
+  extract.py    探测路由、各平台解析器、ffprobe、媒体下载函数
+  runner.py     per-job 上下文、子进程跟踪、步骤状态机、结果登记、取消/重试
+  store.py      probes / jobs 的原子 JSON 持久化（Windows 读-替换竞态重试）
+  server.py     API 路由、静态文件、Range、ZIP、Cookie/设置接口
+web\            index.html / app.css / app.js / favicon.svg / manifest
+tests\          test_core.py（unittest）
+```
+
+## 一次提取的生命周期
+
+1. `POST /api/parse`
+   - `extract.extract_urls()` 从输入中取第一条 URL。
+   - `extract.probe_url()` 按平台选择路线，返回内部 probe（含 `_media` 直链）。
+   - `store.save_probe()` 写入 `data\cache\probes\<id>.json`（内存 LRU + 80 个文件上限，24h 过期）。
+   - 响应前用 `build_public_probe()` 去掉内部字段，把封面换成 `/api/image?...` 本地代理地址。
+2. `POST /api/jobs` 校验类型与能力后，`store.create_job()` 创建 `data\jobs\<id>\` 与 `job.json`，`JobManager.start()` 启动 daemon 线程。
+3. `runner._run_job()`
+   - 刷新 probe（抖音 / 小红书 / 接口类直链会过期，必须重新读取）。
+   - 按 `video → photos → audio → caption` 顺序执行；每一步可以 `done / skipped / failed`。
+   - 单步失败不会阻止其余步骤（例如视频失败仍可拿文案 / 音频）；全部完成后根据是否失败步骤给出 `done / partial / error`。
+   - 进度权重按所选类型归一化；yt-dlp 的进度行以 `@@PROGRESS@@pct|speed|eta` 形式流式读取。
+   - `ctx.cancel()` 置位取消事件并由 `taskkill /T /F` 终止当前子进程；探测阶段为同步调用，取消会在探测返回后生效。
+4. 前端每 800ms 轮询 `GET /api/jobs`（仅当存在 active 任务），按 `updated_at` 等字段判断是否重绘。
+
+### 步骤细节
+
+| 步骤 | 实现 |
+| --- | --- |
+| 视频 | 抖音 / 小红书 / 接口类走 `download_douyin_video` / `download_xhs_video` / `_direct_video`；其他走 `download_video_ytdlp`。yt-dlp 选择器用 `_video_format_selector()` 优先 H.264/AAC MP4；下载后统一 ffprobe 校验，并由 `ensure_h264_compatible()` 对非 H.264 结果自动转码；记录真实宽高、时长、编码 |
+| 图片 | 抖音 / 小红书走各自 SSR 解析出的图片 URL 列表（`download_images_direct`）；X / Instagram / 微博 / TikTok / B站 opus 走 `gallery-dl -D photos -f "{num:03d}_{filename}.{extension}" --filter "extension.lower() in (...)"`；页面 meta 图走直链 |
+| 音频 | 若视频步骤成功，先 `ffmpeg -vn -map 0:a:0` 分离；失败或只取音频时，接口类重新下载视频再分离，yt-dlp 类走 `-x --audio-format mp3|m4a --audio-quality 0` |
+| 文案 | `write_caption()` 写带 BOM 的 UTF-8 `文案.txt`；若 probe 声明存在字幕，执行 `yt-dlp --skip-download --write-subs --write-auto-subs --sub-langs ... --convert-subs srt`，失败只记日志并跳过 |
+
+## HTTP API
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/api/health?refresh=1` | 引擎可用性与版本，前端顶栏状态 |
+| GET | `/api/settings` | 代理、Cookie 信息、引擎、路径 |
+| PUT | `/api/settings` | `{proxy}`；服务端校验 http/https/socks4/socks5 |
+| POST | `/api/cookies` | `{filename, content}`；校验 Netscape 7 列格式，保存 `data\cookies.txt` |
+| DELETE | `/api/cookies` | 移除 Cookie 文件 |
+| POST | `/api/parse` | `{input}` → 公开 probe（含 `probe_id`） |
+| POST | `/api/jobs` | `{probe_id, types, quality, audio_format}` → 任务 |
+| GET | `/api/jobs` | 最近 40 条任务（不含 logs） |
+| GET | `/api/jobs/<id>` | 单任务 |
+| POST | `/api/jobs/<id>/cancel` | 取消 |
+| POST | `/api/jobs/<id>/retry` | 用原链接与选项新建任务（会刷新直链） |
+| DELETE | `/api/jobs/<id>` | 删除任务记录与目录（运行中返回 409） |
+| POST | `/api/jobs/<id>/open-folder` | Windows 用 `os.startfile` 打开资源管理器 |
+| GET | `/api/jobs/<id>/files/<idx>?inline=1` | 按结果索引取文件，支持单段 Range / HEAD |
+| GET | `/api/jobs/<id>/zip` | 按类别分目录打包；结果变化后自动重建 |
+| GET | `/api/image?url=&ref=` | 远程封面代理 + 本地缓存（`data\cache\images`），避免跨域 / 防盗链 |
+
+API 不暴露绝对文件路径下载，只能通过任务内结果索引访问；`_resolve_result_path()` 验证目标位于任务目录内。
+
+## 引擎定位顺序
+
+`config.py` 中按以下顺序找可执行文件：
+
+- yt-dlp：`LINKPICK_YTDLP` → `bin\yt-dlp.exe` → PATH → `~/.local/bin/yt-dlp`
+- ffmpeg / ffprobe：`LINKPICK_FFMPEG` / `LINKPICK_FFPROBE` → `bin\` → PATH → 与已找到 ffmpeg 同目录
+
+**子进程环境**：`config.CHILD_ENV` 把 `TEMP` / `TMP` 指向 `data\tmp`。这是实测发现的重要细节：复制到项目目录的 PyInstaller 打包版 yt-dlp 在部分 Windows 环境中无法使用用户的漫游 Temp 目录，会报 `Could not create temporary directory!`；改到项目自己的数据目录后稳定。
+
+## 前端说明
+
+- `app.js` 用一个 `state` 对象和纯函数模板渲染；所有来自 probe / job / 平台文案的文本先经 `esc()`。
+- 文案通过 `fetch(fileUrl)` 按需加载，缓存于 `state.textCache`（`Map<url, text>`）；展开状态保存在 `state.captionExpanded`。
+- 解析后自动把「已勾选类型」同步到 `state.selected`；选项切换或 `quality` 变化只重绘预览卡片。
+- 仅在存在 active 任务时轮询（800ms），无任务时停止；取消后 300ms 再拉一次确保终态。
+- `dialog#settingsModal` 为原生模态；Cookie 先暂存在前端 `pendingCookies`，点保存时才提交；拖拽与文件选择共用 `readCookieFile()`。
+- 图片灯箱为 `#lightbox` 固定层，支持键盘 Esc / ← / →、下载原图、点击遮罩关闭。
+- 响应式断点：1120px 隐藏首页拼贴，900px 单列预览与说明区，760px 步骤卡纵向，640px 移动布局（两列内容卡、全宽按钮、底部灯箱导航）。
+
+## 测试
+
+```bat
+:: 单元测试
+runtime\python.exe -m unittest discover -s tests -v
+```
+
+覆盖：分享文案 URL 提取、平台识别、错误分类、计数解析、文件名、yt-dlp 与 gallery-dl 元数据构建、JS 状态 / XHS 笔记查找、`_ROUTER_DATA` 查找、页面 meta、文案输出、Cookie 校验与域匹配、代理校验。
+
+本机还执行过手工与脚本化验收（2026-12-27）：
+
+- API 端到端：抖音（直链 / 短链 / 图集）、B站（视频 / 独立 MP3 / M4A / opus 图文）、小红书（短链视频）、X（视频 / 动图 / 图片帖）、YouTube（视频 + 文案，字幕 429 自动跳过）、Instagram Reel。
+- 设置：代理保存 / 非法值 / 重置，Cookie 上传 / 非法格式 / 生效 / 删除。
+- 任务：取消运行中的 1080P 任务并确认进程被终止；取消后重试成功；ZIP、Range 206、HEAD 200。
+- 界面：无头 Edge CDP 对桌面 1440×1050 与移动 390×844 完成解析 → 预览选项 → 提取 → 播放 / 灯箱 / 复制 → 设置弹窗的交互回归；捕获 0 条控制台 error。
+
+## 新增平台 / 调整解析
+
+1. 在 `platforms.py` 增加平台键、名称、徽标、主机后缀与 Referer。
+2. 在 `extract.py` 的 `probe_url()` 中为该平台选择路线：
+   - 若 yt-dlp 已支持，通常无需新增代码；
+   - 若为公开页 SSR 或独立接口，新增 `_probe_xxx()` 返回内部 probe（必须含 `capabilities`、`_media`、`_cover_remote`、`_ref`），再在 `runner.py` 对应步骤增加下载分支。
+3. 新增错误映射关键词时放在 `classify_engine_error()` 对应分组，避免把限流误判为网络或登录。
+4. 在 `tests/test_core.py` 增加离线构造数据测试；若平台可达，再补充 `docs/PLATFORMS.md` 的实测记录。
+
+## 打包发布
+
+发布包（`LinkPick-v1.0.1-portable.zip`）包含：
+
+- `app\`、`web\`、`tests\`、`docs\`（含截图）、`bin\yt-dlp.exe`、`vendor\`、`runtime\`、`licenses\`、启动脚本与安装脚本；
+- 不包含 `data\`（运行后自动创建）、`_scratch\`、`__pycache__`、`.pyc`；
+- FFmpeg 二进制不默认打包：启动器优先找本机已有 FFmpeg，缺失时用 `安装依赖.bat` 下载到 `bin\`。这样发布包约 25–30 MB，也避免把大型 GPL 二进制混入 MIT 主包。
+
+若需完全离线交付到另一台电脑，把本机的 `ffmpeg.exe` 与 `ffprobe.exe` 复制到 `bin\` 即可（需保留其 GPL/LGPL 许可与源码获取说明）。
+
+## 安全与边界
+
+- Web 服务只绑定 `127.0.0.1`，没有远程访问认证，请不要把端口暴露到公网。
+- `cookies.txt` 明文保存在 `data\` 是本地工具的有意取舍；界面提示其敏感性，并支持随时移除。
+- 直接下载器会校验媒体类型与 ffprobe 结构；图片下载后检查大小与 magic/Content-Type，避免把跳转错误页当成图片保存。
+- 若以后开放局域网访问，需要增加认证、CSRF 防护，并对 `/api/image` 与 `file://` / 内网地址做更强的 SSRF 限制。
+
+## v1.0.1 编码兼容性修复
+
+- 问题：B 站 `BV14uCWzqEe4` 的旧提取选择了 `bv*[ext=mp4]` 下的 AV1 视频（format `100026`）+ AAC 音频，输出是合法的 `av01` MP4（1920×1080，181.5 s，13.4 MB），但 Windows 自带播放器无法解码，用户侧表现为“下载完打不开”。
+- 修复一：`_video_format_selector()` 优先 `vcodec^=avc1` 的 MP4 + `ba[ext=m4a]`，再逐级回退；质量上限正确传递到每个候选。
+- 修复二：`_build_from_ytdlp()` 优先用 AVC 格式的 height 集合计算 `max_height`，没有 AVC 才回退到所有编码；因此 UI 的「最佳画质」不会再承诺实际会下载为 AV1 的更高档位。
+- 修复三：`ensure_h264_compatible()` 是最后防线。下载后若 ffprobe 的 `vcodec` 不是 `h264`，用 FFmpeg 转码为 H.264 + AAC，`+faststart`，删除旧文件并更新结果元数据；转码失败保留原文件。对 `_direct_video`（抖音 / 小红书 / 接口直链）与 `download_video_ytdlp` 都生效。
+- 回归：`tests/test_core.py` 新增 `test_avc_first_format_selector`、`test_bilibili_av1_not_promoted_over_avc`、`test_only_av1_site_still_offers_4k`，共 31 项测试。
+- 验证：同一 B 站视频重新提取后选择 `30080+30280`，ffprobe 为 `h264 / avc1`，1920×1080，音频 AAC；旧任务文件与 Downloads 中的旧文件均已替换。

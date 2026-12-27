@@ -1,0 +1,10 @@
+{
+  "name": "拾取 LinkPick",
+  "short_name": "拾取",
+  "description": "本地社媒内容提取台：视频、图片、文案与音频",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f5f0e6",
+  "theme_color": "#ff5b2c",
+  "icons": [{"src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml"}]
+}

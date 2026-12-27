@@ -1,0 +1,222 @@
+# 拾取 LinkPick
+
+**一个链接，全部取回。** 本地运行的社媒内容提取台：粘贴分享链接或整段分享文案，一次取回视频、图片、文案与音频。支持抖音、B站、YouTube、X、Instagram、小红书等平台。
+
+不需要注册账号，不需要云端服务，提取结果直接保存在你的电脑里。界面是一个本地 Web 应用（`http://127.0.0.1:17890`），全部提取能力来自本机安装的开源引擎。
+
+> **下载即用（普通用户）**：请前往本仓库的 **Releases** 页面，下载 `LinkPick-v1.0.1-portable.zip`（约 30.5 MB），解压后双击 `启动拾取.bat`。本仓库的源码不包含便携 Python 运行时、yt-dlp 可执行文件与 gallery-dl 依赖；直接克隆源码开发请按下方「从源码运行」自行安装依赖。
+
+![拾取 LinkPick 首页](docs/screenshots/home.png)
+
+## 能做什么
+
+| 内容 | 说明 |
+| --- | --- |
+| 视频 | 支持清晰度上限选择（最佳 / 1080P / 720P / 480P / 360P，以源站实际提供的档位为准）；默认优先 **H.264（AVC）+ AAC** 的 MP4，Windows 播放器 / 剪辑软件兼容性最好；如果源站只有 AV1 / HEVC / VP9，会自动转码为 H.264 MP4 |
+| 图片 | 图文笔记、图集、多图帖原图；支持批量预览、灯箱放大、逐张下载和一键 ZIP |
+| 文案 | 自动生成 UTF-8 `文案.txt`：标题、作者、平台、原链接、发布时间、作品简介、话题标签、互动数据；有平台字幕时一并下载 SRT |
+| 音频 | 独立提取 MP3（192 kbps）或 M4A（AAC 192 kbps）；同时勾选视频和音频时直接从已下载视频中分离，不重复下载 |
+| 任务 | 后台队列、实时进度、取消、失败重试、历史记录、打开文件夹、单文件下载、打包 ZIP、断点记录保留 |
+| 设置 | 网络代理（HTTP / HTTPS / SOCKS5）、导入 / 移除 `cookies.txt`、引擎版本检测 |
+
+> 「文案」指作品文字信息与平台字幕，不包含 OCR 或语音转写；私密、付费、DRM 内容不在支持范围内。
+
+## 快速开始
+
+### 直接使用（Windows 便携包，推荐）
+
+以下步骤适用于从 Releases 下载的 `LinkPick-v1.0.1-portable.zip`（或解压后的便携目录）。
+
+1. 双击 **`启动拾取.bat`**。
+2. 浏览器自动打开 <http://127.0.0.1:17890>（没弹出就手动打开这个地址）。
+3. 粘贴链接 → 点「解析链接」→ 勾选想要的内容 → 点「开始提取」。
+4. 提取完成后在「取件进度」中预览、下载或打开文件夹。关闭启动窗口即可停止服务；如果服务在后台运行，双击 **`停止拾取.bat`** 可结束占用 17890 端口的拾取进程。
+
+更简短的纯文本版操作说明见压缩包内的 **`使用说明.txt`**（`README.md` 为完整文档）。
+
+便携包内已附带 Python、yt-dlp、gallery-dl；**FFmpeg / FFprobe 不随包附带**。首次使用请双击 **`安装依赖.bat`**：它会检查 `bin\` 与 `PATH`，缺少的 yt-dlp 和 FFmpeg 会下载到 `bin\`（约 100–150 MB）。如果本机 PATH 里已有 FFmpeg，可以跳过这一步。
+
+### 从源码运行（开发者）
+
+本仓库的源码不包含 `runtime\`、`vendor\`、`bin\`，需要自行准备：
+
+- Windows 10/11 x64、Python 3.12（安装时勾选 Add python.exe to PATH）
+- FFmpeg / FFprobe（可执行 `winget install Gyan.FFmpeg`，或手动下载后加入 PATH）
+- yt-dlp.exe（从 yt-dlp Releases 下载后加入 PATH）
+
+```bat
+python -m pip install -r requirements.txt
+python run.py --no-open --port 17890
+```
+
+`启动拾取.bat`、`停止拾取.bat`、`安装依赖.bat`、`setup.ps1` 是随便携包提供的辅助脚本；从源码运行时直接用上面的 Python 命令即可。
+
+### 命令行启动（便携包）
+
+```bat
+cd /d <解压后的 LinkPick 文件夹>
+启动拾取.bat
+:: 或
+runtime\python.exe run.py
+:: 仅启动服务、不自动打开浏览器
+runtime\python.exe run.py --no-open --port 17890
+:: 只检查运行引擎
+runtime\python.exe run.py --check
+```
+
+数据默认保存在 `data\`。可以用 `--data D:\my-data` 或环境变量 `LINKPICK_DATA` 换一个数据目录。
+
+## 使用说明
+
+1. **粘贴链接**：支持直接粘贴作品 URL，也支持抖音 / 小红书 / B站 / X 等 App 复制出来的整段分享文案（自动提取其中第一条链接）。抖音、B站、小红书、TikTok 的短链都能自动展开。
+2. **解析预览**：显示平台、作者、封面、简介、互动数据和可提取的内容类型。无法提供的类型会置灰并写明原因。
+3. **选择内容与格式**：视频可选清晰度，音频可选 MP3 / M4A，可同时只取文案或只取音频。
+4. **取件进度**：任务在后台运行，可离开页面或继续解析下一条；完成后可以播放 / 试听、查看文案、点开图片灯箱、逐项下载或打包 ZIP。
+5. **本地文件**：每个任务一个文件夹：
+
+```text
+data\jobs\<任务ID>\
+  job.json
+  video\   <视频文件>
+  photos\  <图片文件>
+  audio\   <音频文件>
+  text\    文案.txt / 字幕 SRT
+```
+
+任务记录和文件都可以在界面里删除（删除前会确认）。`data\cookies.txt` 只保存你在设置里导入的登录态，`data\settings.json` 保存代理设置。
+
+## 平台支持与验证情况
+
+以下「本机实测」是在本机（中国大陆网络、2026-12-27）实际跑通并校验文件的结果；不同地区、网络和作品可能不同。
+
+| 平台 | 视频 | 图片 | 文案 | 音频 | 提取路线 | 本机实测 / 备注 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 抖音 | ✅ | ✅ 图集 | ✅ | ✅ | 公开分享页 SSR + 公开播放直链 | 实测短链与直链视频、7 秒短视频全流程、图文笔记 1 张 WebP；无需 Cookie |
+| 哔哩哔哩 | ✅ | ✅ opus 图文 | ✅ | ✅ | yt-dlp + gallery-dl + FFmpeg | 实测 417 秒视频 360P、独立 MP3、M4A、图文动态；普通视频不提供图片 |
+| 小红书 | ✅ | ✅ 图文（同一套 SSR 解析） | ✅ | ✅ | 公开笔记页 SSR + 直链 | 实测短链视频 304.8 秒 / 640×1138，完整取回视频 + MP3 + 文案；链接需带最新 `xsec_token`，登录墙内容需 Cookie |
+| YouTube | ✅ | — | ✅ | ✅ | yt-dlp + FFmpeg | 实测 360P 视频与文案；字幕请求当时被平台 429 限流，任务自动跳过字幕并保留文案；部分视频触发人机验证，需配置代理或 `cookies.txt` |
+| X / Twitter | ✅ | ✅ 图片帖 | ✅ | ✅ 有音轨时 | yt-dlp（视频）+ gallery-dl（图片） | 实测 NASA 视频（含 MP3）、动图、单图帖；图文作品需要 galleries 引擎可用 |
+| Instagram | ✅ Reels / 视频 | ⚠️ 通常需 Cookie | ✅ | ✅ | yt-dlp + gallery-dl | 实测公开 Reel 视频；公开图片帖与轮播图通常需要登录态 `cookies.txt` |
+| 微博 | ✅ | ✅ | ✅ | ✅ | yt-dlp / gallery-dl / 公开解析接口兜底 | 由引擎适配，未在本机逐条实测 |
+| TikTok | ✅ | ✅ 图集（gallery-dl） | ✅ | ✅ | yt-dlp + gallery-dl | 由引擎适配；网络受限时需要代理 |
+| 快手 / 微信视频号 | ✅ 兜底 | — | ✅ | ✅ 视频音轨 | 公开解析接口 `api.bugpk.com` | 免费第三方接口，可能临时不可用；视频号仅支持 `weixin.qq.com/sph/...` 分享链接 |
+| 其他网站 | 视 yt-dlp 支持 | 部分站点 | ✅ 页面文案 | 视来源 | yt-dlp 通用提取器 + 通用页面读取 | yt-dlp 支持上千个站点，未逐个验证 |
+
+说明：
+
+- 视频清晰度以平台**公开可访问**的实际档位为准。选择「最佳画质」或某个上限后，若源站只有更低清晰度，会下载可用的最高档，并在进度完成后显示真实分辨率（来自 ffprobe 校验，而不是解析接口标签）。
+- 视频编码优先 H.264：解析菜单里的最高档位按 H.264 可达的最高分辨率展示；如果站点完全没有 H.264（只有 AV1 / HEVC / VP9），会保留下载档位并在下载后自动转码为 H.264 MP4，任务步骤会标注「已转 H.264」。
+- 对于图文与视频混合帖（例如 X），默认同时勾选图片和视频；纯视频帖的「图片」步骤会自动跳过，不算失败。
+- 一个链接只处理一条作品；合集 / 多 P 链接默认只处理第一项，并在预览里提示。需要整个列表时可自行修改源码或后续扩展。
+- 不尝试绕过 DRM、付费墙或私密内容；不承诺去除平台水印；不内置任何账号或 Cookie。
+
+### 关于 YouTube / X / Instagram 的网络
+
+这些平台在部分网络环境下可能无法直连、触发人机验证或限流。遇到 `无法连接目标平台`、`平台要求人机验证` 或 `需要登录态` 时：
+
+1. 打开右上角设置，填写代理，例如 `http://127.0.0.1:7890` 或 `socks5://127.0.0.1:1080`，保存后重试。
+2. 仍失败时，用浏览器扩展（例如 *Get cookies.txt LOCALLY*）导出 Netscape 格式的 `cookies.txt`，在设置里导入后重试。
+3. `cookies.txt` 相当于登录凭证，只保存在本机 `data\`，不要发给别人；不用时可在设置里一键移除。
+
+## 截图
+
+| 解析预览与选项 | 提取结果 |
+| --- | --- |
+| ![解析预览](docs/screenshots/preview.png) | ![提取结果](docs/screenshots/result.png) |
+
+| 设置与引擎状态 | 移动端 |
+| --- | --- |
+| ![设置](docs/screenshots/settings.png) | ![移动端](docs/screenshots/mobile.png) |
+
+## 项目结构
+
+```text
+linkpick\
+  run.py                 启动入口（--check 只检查引擎）
+  app\
+    config.py            路径、引擎探测、设置、Cookie 解析
+    platforms.py         平台识别与徽标
+    httpkit.py           HTTP、直链下载、图片缓存与安全错误
+    extract.py           各平台探测、信息构建与媒体操作
+    runner.py            任务执行器、步骤进度、取消
+    store.py             任务与探测缓存持久化
+    server.py            本地 HTTP 服务与 API
+  web\                   无构建依赖的单页前端（HTML / CSS / JS）
+  bin\yt-dlp.exe         随便携包附带的 yt-dlp（源码仓库不包含）
+  vendor\                gallery-dl 及纯 Python 依赖（源码仓库不包含）
+  runtime\               便携 Python 3.12 嵌入版（源码仓库不包含）
+  tests\                 后端单元测试
+  docs\                  平台说明、开发文档、截图
+  启动拾取.bat
+  停止拾取.bat
+  安装依赖.bat / setup.ps1
+  使用说明.txt
+  THIRD_PARTY_NOTICES.md
+```
+
+源码仓库不包含 `runtime\`、`vendor\`、`bin\`，它们只随 Releases 的便携包分发；源码仓库需要的 Python 依赖见 `requirements.txt`。
+
+更详细的技术说明见 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)，分平台解析路线见 [docs/PLATFORMS.md](docs/PLATFORMS.md)。
+
+## 开源组件与许可
+
+拾取自身代码使用 MIT 许可（见 [LICENSE](LICENSE)）。它把以下优秀开源项目作为独立引擎使用，感谢作者与维护者：
+
+| 项目 | 用途 | 许可 |
+| --- | --- | --- |
+| [yt-dlp](https://github.com/yt-dlp/yt-dlp) | 视频 / 音频 / 字幕提取主引擎 | Unlicense |
+| [FFmpeg](https://ffmpeg.org/) | 合流、转码、音频分离、字幕转换 | GPL / LGPL（取决于构建版本） |
+| [gallery-dl](https://github.com/mikf/gallery-dl) | X / Instagram / 微博 / TikTok 等图片帖与图库 | GPL-2.0-or-later |
+| [Python](https://www.python.org/) 3.12 嵌入版 | 本地运行时 | PSF License |
+| [requests](https://requests.readthedocs.io/) / [urllib3](https://urllib3.readthedocs.io/) / [certifi](https://certifi.io/) / [idna](https://github.com/kjd/idna) / [charset-normalizer](https://github.com/jawah/charset_normalizer) / [PySocks](https://github.com/Anorov/PySocks) | HTTP 请求与 Cookie 支持 | Apache-2.0 / MIT / MPL-2.0 / BSD / MIT / BSD |
+
+许可证文本随附在 `licenses\` 目录，完整声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。FFmpeg 默认不随压缩包分发（启动器优先使用本机已有的 FFmpeg，缺失时由安装脚本下载），因此本包不改变 FFmpeg 的许可方式。
+
+设计上参考了这些开源项目的公开做法：yt-dlp 的格式选择与输出模板、`gallery-dl` 的 `-D/-f/--filter` 用法、以及开源社区关于抖音分享页 `_ROUTER_DATA` 和小红书笔记公开页 `__INITIAL_STATE__` 的解析经验；没有把外部解析服务作为核心依赖。BugPk 仅作为快手 / 视频号 / 微博的可选兜底，失败时会给出明确提示。
+
+## 开发与测试
+
+```bat
+:: 从源码运行时的单元测试（便携包可用 runtime\python.exe 代替 python）
+python -m unittest discover -s tests -v
+
+:: 用独立数据目录启动开发实例
+python run.py --no-open --port 17890 --data data-dev
+```
+
+本机实测（2026-12-27）：单元测试 31 项通过；API 端到端实测抖音视频 / 图集 / 短链、B 站视频 / 音频 / opus、小红书视频、X 视频 / 动图 / 图片帖、YouTube 视频与文案、Instagram Reel，以及设置、Cookie 导入移除、Range 下载、ZIP、取消与重试；并用无头 Edge 对桌面端与移动端界面做了交互回归与截图检查（0 控制台错误）。
+
+## 更新记录
+
+### v1.0.1（2026-12-27）
+
+- 修复 B 站等站点「最佳画质」选中 AV1 编码 MP4 后，在 Windows 自带播放器 / 部分剪辑软件里打不开的问题：
+  - 下载视频时优先选择 **H.264（AVC）视频 + AAC/M4A 音频的 MP4**；
+  - 源站完全没有 H.264 时自动转码为 H.264 MP4，任务步骤标注「已转 H.264」；
+  - 清晰度菜单按 H.264 可达的最高档显示，避免承诺无法兼容的更高编码档位。
+- 单元测试增加至 31 项（新增编码选择与菜单档位回归测试）。
+- 同一问题的已下载文件已使用 H.264 重新提取并替换。
+
+## 常见问题
+
+**解析时一直转圈或提示网络失败？**  
+确认启动窗口还在运行；404 / 超时类错误通常意味着当前网络到目标平台不通，先在设置里配置代理。YouTube 提示人机验证时，导入浏览器 Cookie 通常最有效。
+
+**小红书提示「不可见或已删除」？**  
+优先重新从 App 点「分享 → 复制链接」取得带最新 `xsec_token` 的完整链接；如果网页要求登录，在设置里导入含 `xiaohongshu.com` 的 `cookies.txt`。
+
+**Instagram 图片帖 / X 某些帖子失败？**  
+Instagram 图片帖通常必须登录；X 的图片帖依赖 gallery-dl，失败时请确认引擎状态为绿色，或导入 `x.com` 的 Cookie。
+
+**字幕没有下载？**  
+先看预览里是否显示字幕支持；YouTube 对字幕接口可能返回 429，此时任务仍会保留文案、视频等已完成内容，过一段时间再重试即可。
+
+**想释放磁盘空间？**  
+在任务卡片上点删除（会同时删除该任务文件夹），或退出软件后手动删除 `data\jobs\` 中不需要的任务目录。`data\cache\` 可以安全清空。
+
+**怎么彻底重置？**  
+退出软件，删除 `data\jobs\`、`data\cache\`、`data\settings.json`、`data\cookies.txt` 即可（会清空记录、设置与登录态）。
+
+---
+
+请仅提取你有权保存的公开内容，尊重原作者与平台规则。

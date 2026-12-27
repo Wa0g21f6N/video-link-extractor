@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#f5f0e6">
+  <title>拾取 LinkPick · 一个链接，全部取回</title>
+  <meta name="description" content="粘贴分享链接，提取视频、图片、文案与音频。支持抖音、B站、YouTube、X、Instagram、小红书等平台，本地运行，不上传内容。">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="stylesheet" href="/app.css?v=__STATIC_VERSION__">
+</head>
+<body>
+  <svg class="svg-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.07.07l2.12-2.12a5 5 0 0 0-7.07-7.07L10.9 5.1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M14 11a5 5 0 0 0-7.07-.07l-2.12 2.12a5 5 0 0 0 7.07 7.07l1.2-1.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1.08-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9.4a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13a1 1 0 0 0 1.53.85l10-6.5a1 1 0 0 0 0-1.7l-10-6.5A1 1 0 0 0 8 5.5z" fill="currentColor"/></symbol>
+    <symbol id="i-video" viewBox="0 0 24 24"><rect x="3" y="5" width="13" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M16 10.2l4.1-2.3a.8.8 0 0 1 1.2.7v6.8a.8.8 0 0 1-1.2.7L16 13.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+    <symbol id="i-photo" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="8.2" cy="9.2" r="1.6" fill="currentColor"/><path d="M4 17l4.6-4.4a1.4 1.4 0 0 1 2 0l3.1 3.1 1.9-1.8a1.4 1.4 0 0 1 2 0L21 17.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-text" viewBox="0 0 24 24"><path d="M5 6.5h14M5 11.5h14M5 16.5h9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M18.5 14.5v5M16 17h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-audio" viewBox="0 0 24 24"><path d="M4 10v4M8 6.5v11M12 4v16M16 7.5v9M20 10v4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+    <symbol id="i-clipboard" viewBox="0 0 24 24"><rect x="5" y="4.5" width="14" height="16" rx="2.4" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="9" y="3" width="6" height="3.2" rx="1.2" fill="currentColor"/><path d="M9 11h6M9 15h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 20h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 7.5A2 2 0 0 1 5.5 5.5h4l2 2.4h7A2 2 0 0 1 20.5 10v6.8a2 2 0 0 1-2 2H5.5a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+    <symbol id="i-zip" viewBox="0 0 24 24"><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5h11A2.5 2.5 0 0 1 20 7.5v9a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10 5v2M14 5v2M10 9v2M14 9v2M10 13h4v3h-4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4l9.2 15.5H2.8z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M12 9.5v4.6M12 17.2v.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V4.8h5V7M6.5 7l.8 12.2h9.4L17.5 7M10 10.5v5.5M14 10.5v5.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 7.5V12h-4.5M4 16.5V12h4.5M6.2 8.2A7 7 0 0 1 18.8 10M5.2 14A7 7 0 0 0 17.8 15.8" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="11" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M16 8V6.2A2.2 2.2 0 0 0 13.8 4H6.2A2.2 2.2 0 0 0 4 6.2v9.6A2.2 2.2 0 0 0 6.2 18H8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="M14.5 5.5L8 12l6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="M9.5 5.5L16 12l-6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 2.8l1.9 6.1 6.3 1.9-6.3 1.9L12 18.9l-1.9-6.2L3.8 10.8l6.3-1.9z" fill="currentColor"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15V5M8 8.5L12 4.5l4 4M5 14v4.2A1.8 1.8 0 0 0 6.8 20h10.4a1.8 1.8 0 0 0 1.8-1.8V14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7.5 2.8v5.5c0 4.6-3 7.8-7.5 9.7-4.5-1.9-7.5-5.1-7.5-9.7V5.8z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M8.5 12l2.4 2.4 4.6-4.8" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 11v5M12 7.8v.2" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+  </svg>
+
+  <div class="page-grain" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <a class="brand" href="#top" aria-label="拾取 LinkPick 首页">
+      <span class="brand-mark"><svg viewBox="0 0 24 24"><path d="M9.5 14.5l5-5M8.2 11.2l-2 2a3.4 3.4 0 0 0 4.8 4.8l2-2M15.8 12.8l2-2a3.4 3.4 0 0 0-4.8-4.8l-2 2" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/></svg></span>
+      <span class="brand-text"><strong>拾取</strong><em>LinkPick</em></span>
+    </a>
+    <nav class="topnav" aria-label="主导航">
+      <a href="#workbench" class="active">取件台</a>
+      <a href="#queue">取件记录<span class="nav-count" id="navCount">0</span></a>
+      <a href="#howto">怎么用</a>
+    </nav>
+    <div class="top-actions">
+      <span class="local-pill" id="localPill"><span class="pulse-dot"></span><span class="local-text">本地运行 · 不上传内容</span></span>
+      <button class="icon-btn" id="openSettings" type="button" aria-label="打开设置" title="设置 / 代理 / cookies">
+        <svg class="ico"><use href="#i-gear"></use></svg>
+      </button>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero" id="workbench">
+      <div class="hero-copy">
+        <div class="eyebrow"><span class="eyebrow-line"></span>LOCAL MEDIA EXTRACTOR <span class="eyebrow-cn">/ 本地取件工具</span></div>
+        <h1>一个链接，<br><span class="hl">全部取回<svg class="hl-stroke" viewBox="0 0 300 22" preserveAspectRatio="none" aria-hidden="true"><path d="M6 15C62 5 135 4 205 9c35 2 62 5 89 8" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round"/></svg></span>。</h1>
+        <p class="lede">粘贴分享链接或整段分享文案，一次拿回<strong>视频、原图、文案与音频</strong>。<br class="br-wide">不用注册，不上传云端，文件直接落在你的电脑里。</p>
+        <div class="platform-row" aria-label="支持的主流平台">
+          <span class="platform-chip"><i class="pm" style="--pm:#181818">抖</i>抖音</span>
+          <span class="platform-chip"><i class="pm" style="--pm:#00a1d6">B</i>哔哩哔哩</span>
+          <span class="platform-chip"><i class="pm" style="--pm:#ff1738">YT</i>YouTube</span>
+          <span class="platform-chip"><i class="pm" style="--pm:#141414">X</i>X</span>
+          <span class="platform-chip"><i class="pm" style="--pm:#e1306c">IG</i>Instagram</span>
+          <span class="platform-chip"><i class="pm" style="--pm:#ff2442">红</i>小红书</span>
+          <span class="platform-chip more">+ 微博 / TikTok / 快手 等</span>
+        </div>
+      </div>
+
+      <div class="hero-art" aria-hidden="true">
+        <div class="art-grid"></div>
+        <div class="art-orbit"></div>
+        <div class="art-index">1 LINK <span>→</span> 4 FORMATS</div>
+        <div class="art-card art-photo">
+          <div class="art-card-top"><span>PHOTOS</span><span>× 09</span></div>
+          <div class="art-photo-grid">
+            <span class="ph ph-1"><i></i></span>
+            <span class="ph ph-2"><i></i></span>
+            <span class="ph ph-3"><i></i></span>
+            <span class="ph ph-4"><i></i></span>
+          </div>
+        </div>
+        <div class="art-card art-video">
+          <div class="art-card-top"><span>VIDEO · MP4</span><span class="art-win-dots"><i></i><i></i><i></i></span></div>
+          <div class="art-video-frame">
+            <span class="art-v-sun"></span><span class="art-v-hill hill-a"></span><span class="art-v-hill hill-b"></span>
+            <span class="art-play"><svg viewBox="0 0 24 24"><path d="M8 5.5v13a1 1 0 0 0 1.53.85l10-6.5a1 1 0 0 0 0-1.7l-10-6.5A1 1 0 0 0 8 5.5z" fill="currentColor"/></svg></span>
+          </div>
+          <div class="art-card-foot"><span>1080P</span><span class="art-bar"><i></i></span><span>00:42</span></div>
+        </div>
+        <div class="art-card art-caption">
+          <div class="art-card-top"><span>文案 · TXT</span><span># 03</span></div>
+          <div class="art-lines"><i></i><i></i><i></i></div>
+          <div class="art-tag"># 今日份的好心情</div>
+        </div>
+        <div class="art-card art-audio">
+          <div class="art-card-top"><span>AUDIO · MP3</span><span>192K</span></div>
+          <div class="art-wave">
+            <i style="--h:30%"></i><i style="--h:62%"></i><i style="--h:44%"></i><i style="--h:88%"></i><i style="--h:58%"></i><i style="--h:100%"></i><i style="--h:72%"></i><i style="--h:40%"></i><i style="--h:84%"></i><i style="--h:56%"></i><i style="--h:94%"></i><i style="--h:38%"></i><i style="--h:66%"></i><i style="--h:46%"></i><i style="--h:78%"></i><i style="--h:32%"></i>
+          </div>
+        </div>
+        <div class="art-stamp"><span>LOCAL ONLY</span><strong>不上传</strong><em>本机处理</em></div>
+        <svg class="art-spark s1" viewBox="0 0 24 24"><use href="#i-spark"></use></svg>
+        <svg class="art-spark s2" viewBox="0 0 24 24"><use href="#i-spark"></use></svg>
+      </div>
+
+      <div class="input-card">
+        <div class="input-top">
+          <label class="input-label" for="linkInput"><span class="step-no">01</span>粘贴作品链接</label>
+          <button class="text-btn" id="pasteBtn" type="button">
+            <svg class="ico sm"><use href="#i-clipboard"></use></svg>读取剪贴板
+          </button>
+        </div>
+        <div class="input-wrap">
+          <textarea id="linkInput" rows="3" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="粘贴抖音 / B站 / YouTube / X / Instagram 的分享链接或整段分享文案…&#10;整段文案也可以，会自动识别其中的链接"></textarea>
+          <button class="input-clear" id="clearBtn" type="button" aria-label="清空输入" hidden><svg class="ico sm"><use href="#i-x"></use></svg></button>
+        </div>
+        <div class="input-bottom">
+          <div class="input-hint">
+            <span class="keys"><kbd>Ctrl</kbd><span>+</span><kbd>Enter</kbd></span>
+            <span>快速解析</span><span class="dot">·</span><span>一次处理一个作品</span>
+          </div>
+          <button class="btn btn-primary btn-parse" id="parseBtn" type="button">
+            <span class="btn-label">解析链接</span>
+            <span class="btn-spinner" aria-hidden="true" hidden></span>
+            <svg class="ico btn-ico"><use href="#i-arrow"></use></svg>
+          </button>
+        </div>
+        <div class="inline-error" id="parseError" role="alert" hidden></div>
+      </div>
+    </section>
+
+    <section class="preview-section" id="previewSection" hidden>
+      <div class="section-heading">
+        <div class="heading-left"><span class="step-no">02</span><div><p class="kicker">PARSE RESULT</p><h2>看看取到了什么</h2></div></div>
+        <button class="text-btn" id="resetPreview" type="button"><svg class="ico sm"><use href="#i-x"></use></svg>换个链接</button>
+      </div>
+      <div class="preview-card" id="previewCard"></div>
+    </section>
+
+    <section class="queue-section" id="queue">
+      <div class="section-heading queue-heading">
+        <div class="heading-left"><span class="step-no">03</span><div><p class="kicker">EXTRACTION DESK</p><h2>取件进度</h2></div></div>
+        <div class="queue-tools">
+          <div class="filter-tabs" id="filterTabs" role="tablist" aria-label="筛选任务">
+            <button type="button" data-filter="all" class="active">全部</button>
+            <button type="button" data-filter="active">进行中</button>
+            <button type="button" data-filter="done">已完成</button>
+            <button type="button" data-filter="error">失败</button>
+          </div>
+          <button class="icon-btn small" id="refreshJobs" type="button" aria-label="刷新列表" title="刷新列表"><svg class="ico"><use href="#i-refresh"></use></svg></button>
+        </div>
+      </div>
+      <div class="jobs-list" id="jobsList"></div>
+      <div class="empty-state" id="jobsEmpty" hidden>
+        <div class="empty-art">
+          <span class="empty-card ec-1"><svg class="ico"><use href="#i-video"></use></svg></span>
+          <span class="empty-card ec-2"><svg class="ico"><use href="#i-photo"></use></svg></span>
+          <span class="empty-card ec-3"><svg class="ico"><use href="#i-audio"></use></svg></span>
+          <span class="empty-arrow"><svg class="ico"><use href="#i-arrow"></use></svg></span>
+        </div>
+        <h3 id="emptyTitle">取件台还是空的</h3>
+        <p id="emptyText">在上面粘贴一条作品链接，解析后就能选择要取回的内容。<br>视频、图片、文案和音频，一次取回。</p>
+      </div>
+    </section>
+
+    <section class="howto" id="howto">
+      <div class="howto-intro">
+        <p class="kicker">HOW IT WORKS</p>
+        <h2>三步，把喜欢的内容<br>留在自己电脑里。</h2>
+        <p class="howto-note"><svg class="ico sm"><use href="#i-shield"></use></svg>文件保存位置：<code id="dataPathLabel">data/jobs</code></p>
+      </div>
+      <div class="howto-steps">
+        <article class="howto-card hc-1"><span class="howto-no">01</span><h3>复制分享链接</h3><p>在 App 里点「分享 → 复制链接」，整段分享文案直接粘贴就行，拾取会自动找出里面的链接。</p><span class="howto-tag">支持整段分享口令</span></article>
+        <article class="howto-card hc-2"><span class="howto-no">02</span><h3>挑选要取回的内容</h3><p>视频可选清晰度，音频可选 MP3 / M4A；图文作品可一次保存全部图片，文案与字幕也会一并整理。</p><span class="howto-tag">一个链接 · 多种内容</span></article>
+        <article class="howto-card hc-3"><span class="howto-no">03</span><h3>下载或打开文件夹</h3><p>单个文件直接下载，多个文件一键打包 ZIP。全部在本机完成，原作品链接和文件不会上传到第三方服务器。</p><span class="howto-tag">本机处理 · 不上传</span></article>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-brand"><span class="brand-mark small"><svg viewBox="0 0 24 24"><path d="M9.5 14.5l5-5M8.2 11.2l-2 2a3.4 3.4 0 0 0 4.8 4.8l2-2M15.8 12.8l2-2a3.4 3.4 0 0 0-4.8-4.8l-2 2" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/></svg></span><span>拾取 LinkPick <em>v1.0.1</em></span></div>
+    <p>基于 yt-dlp · FFmpeg · gallery-dl 构建，感谢这些优秀的开源项目。</p>
+    <p class="footer-fine">请仅提取你有权保存的公开内容，尊重原作者与平台规则。</p>
+  </footer>
+
+  <!-- Settings -->
+  <dialog class="modal" id="settingsModal" aria-labelledby="settingsTitle">
+    <div class="modal-head">
+      <div><p class="kicker">PREFERENCES</p><h2 id="settingsTitle">设置</h2><p class="modal-sub">所有设置和登录态只保存在这台电脑。</p></div>
+      <button class="icon-btn" id="closeSettings" type="button" aria-label="关闭设置"><svg class="ico"><use href="#i-x"></use></svg></button>
+    </div>
+    <div class="modal-body">
+      <section class="setting-block">
+        <div class="setting-title"><span class="setting-ico"><svg class="ico"><use href="#i-link"></use></svg></span><div><h3>网络代理</h3><p>访问 YouTube / X / Instagram 受限时填写，留空则直连。</p></div></div>
+        <label class="field-label" for="proxyInput">代理地址</label>
+        <input class="field" id="proxyInput" type="text" placeholder="http://127.0.0.1:7890 或 socks5://127.0.0.1:1080" spellcheck="false" autocomplete="off">
+        <p class="field-help">支持 <code>http://</code>、<code>https://</code>、<code>socks5://</code>。修改后对之后解析和下载的任务生效。</p>
+      </section>
+
+      <section class="setting-block">
+        <div class="setting-title"><span class="setting-ico"><svg class="ico"><use href="#i-shield"></use></svg></span><div><h3>登录态 cookies.txt</h3><p>用于需要登录才能查看的内容（例如 Instagram、X、小红书、受限的 YouTube 视频）。</p></div></div>
+        <div class="cookie-drop" id="cookieDrop" tabindex="0" role="button" aria-label="选择 cookies.txt 文件">
+          <input type="file" id="cookieFile" accept=".txt,text/plain" hidden>
+          <span class="cookie-ico"><svg class="ico"><use href="#i-upload"></use></svg></span>
+          <div><strong>点击选择或拖入 cookies.txt</strong><span>Netscape 格式 · 仅保存在本机 data/cookies.txt</span></div>
+        </div>
+        <div class="cookie-status" id="cookieStatus"></div>
+        <p class="field-help">可用浏览器扩展导出 cookies.txt（Netscape 格式）。不要在公开场合分享你的 cookies 文件；它相当于账号登录凭证。</p>
+      </section>
+
+      <section class="setting-block">
+        <div class="setting-title"><span class="setting-ico"><svg class="ico"><use href="#i-gear"></use></svg></span><div><h3>引擎与存储</h3><p>提取能力由本机安装的开源引擎提供。</p></div></div>
+        <div class="engine-grid" id="engineGrid"></div>
+        <div class="path-row"><span>数据目录</span><code id="settingsDataPath">—</code></div>
+        <div class="modal-inline-actions"><button class="text-btn" id="refreshEngines" type="button"><svg class="ico sm"><use href="#i-refresh"></use></svg>重新检测引擎</button></div>
+      </section>
+      <div class="inline-error" id="settingsError" role="alert" hidden></div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-ghost" id="cancelSettings" type="button">取消</button>
+      <button class="btn btn-primary" id="saveSettings" type="button"><span class="btn-label">保存设置</span><span class="btn-spinner" hidden></span></button>
+    </div>
+  </dialog>
+
+  <!-- Lightbox -->
+  <div class="lightbox" id="lightbox" hidden role="dialog" aria-modal="true" aria-label="图片预览">
+    <div class="lightbox-top">
+      <div class="lightbox-title"><span id="lightboxIndex">1 / 1</span><strong id="lightboxName"></strong></div>
+      <div class="lightbox-actions">
+        <a class="btn btn-light btn-sm" id="lightboxDownload" href="#" download><svg class="ico sm"><use href="#i-download"></use></svg>下载原图</a>
+        <button class="icon-btn light" id="lightboxClose" type="button" aria-label="关闭预览"><svg class="ico"><use href="#i-x"></use></svg></button>
+      </div>
+    </div>
+    <div class="lightbox-stage">
+      <button class="lightbox-nav prev" id="lightboxPrev" type="button" aria-label="上一张"><svg class="ico"><use href="#i-chevron-left"></use></svg></button>
+      <img id="lightboxImg" alt="">
+      <button class="lightbox-nav next" id="lightboxNext" type="button" aria-label="下一张"><svg class="ico"><use href="#i-chevron-right"></use></svg></button>
+    </div>
+  </div>
+
+  <div class="toast-root" id="toastRoot" aria-live="polite"></div>
+  <script src="/app.js?v=__STATIC_VERSION__" defer></script>
+</body>
+</html>
