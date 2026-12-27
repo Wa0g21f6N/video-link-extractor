@@ -2,9 +2,9 @@
 
 **一个链接 全部提取** 本地运行的社媒内容提取台：粘贴分享链接或整段分享文案 一次提取视频 封面 图片 文案与音频 支持抖音 B站 YouTube X Instagram 小红书 豆包等平台
 
-不需要注册账号 不需要云端服务 提取结果直接保存在你的电脑里 界面是一个本地 Web 应用（`http://127.0.0.1:17890`） 全部提取能力来自本机安装的开源引擎
+不需要注册账号 不需要云端服务 提取结果直接保存在你的电脑里 界面是一个本地 Web 应用（便携版默认 `http://127.0.0.1:17890`） 全部提取能力来自本机安装的开源引擎；Windows 桌面安装版在原生窗口中打开同一界面
 
-> **下载即用（普通用户）**：请前往本仓库的 **Releases** 页面 下载 `LinkPick-v1.0.5-portable.zip`（约 18.5 MB） 解压后双击 `启动拾取.bat` 本仓库的源码不包含便携 Python 运行时 随包引擎与 quickjs 运行时；直接克隆源码开发请按下方「从源码运行」自行安装依赖
+> **下载即用（普通用户）**：请前往本仓库的 **Releases** 页面 下载 **Windows 桌面安装版** `LinkPick-v1.0.5-Setup.exe`（约 136 MB）或 **免安装便携版** `LinkPick-v1.0.5-portable.zip`（约 18.5 MB） 本仓库的源码不包含随包运行时与引擎；直接克隆源码开发请按下方「从源码运行」自行安装依赖
 
 ![拾取 LinkPick 首页](docs/screenshots/home.png)
 
@@ -24,7 +24,22 @@
 
 ## 快速开始
 
-### 直接使用（Windows 便携包 推荐）
+### Windows 桌面安装版（推荐）
+
+`LinkPick-v1.0.5-Setup.exe` 是安装式桌面程序：界面在独立的原生窗口中运行 不打开浏览器 也没有控制台窗口 安装包已内置 FFmpeg / FFprobe 与全部运行依赖
+
+1. 从 Releases 下载 `LinkPick-v1.0.5-Setup.exe` 并双击运行
+2. 按向导完成安装：默认安装到 `%LOCALAPPDATA%\Programs\LinkPick` 无需管理员权限；安装程序会创建开始菜单和桌面快捷方式
+3. 从桌面或开始菜单打开 **拾取 LinkPick**：粘贴分享链接 → 解析链接 → 勾选视频 / 封面 / 图片 / 文案 / 音频 → 开始提取 关闭窗口即退出程序并停止后台服务
+4. 下载按钮会把文件保存到系统「下载」目录；「打开文件夹」会在资源管理器中打开当前任务的输出目录
+
+- **安装包内容**：原生窗口外壳 `LinkPick.exe` 后端引擎 `LinkPickEngine.exe` Python 3.12 yt-dlp 2026.12.12 yt-dlp-ejs 0.9.0 gallery-dl 1.32.23 quickjs-ng 0.19.0 FFmpeg / FFprobe 与许可证文件 应用图标已更新为猫图 发布者为 `Wa0g21f6N`
+- **系统要求**：Windows 10 / 11 x64；界面依赖 Microsoft Edge WebView2 运行时（Windows 11 一般已自带 缺失时安装程序会调用微软引导器联网安装）
+- **数据与卸载**：任务 设置 cookies 保存在 `%LOCALAPPDATA%\LinkPick\data` 后端日志在 `%LOCALAPPDATA%\LinkPick\logs` WebView2 缓存在 `%LOCALAPPDATA%\LinkPick\WebView2`；若该目录不可写会回退到安装目录下的 `LinkPickData\data` 卸载请使用开始菜单中的卸载快捷方式或 Windows「设置 → 应用」 卸载不会删除用户数据；彻底清除请手动删除 `%LOCALAPPDATA%\LinkPick`（可用环境变量 `LINKPICK_DATA` 指定其他数据目录）
+- **未签名提示**：安装包与主程序未做代码签名 Windows SmartScreen 可能提示「未知发布者」；请先用 Release 中的 SHA-256 校验值核对下载文件 确认无误后点「更多信息 → 仍要运行」
+- 完整说明见安装目录内的 `使用说明-桌面版.txt` 或 Release 附件 `LinkPick-v1.0.5-Desktop-Instructions.txt`
+
+### 免安装便携版（Windows 便携包）
 
 以下步骤适用于从 Releases 下载的 `LinkPick-v1.0.5-portable.zip`（或解压后的便携目录）
 
@@ -188,7 +203,7 @@ linkpick\
 | [Python](https://www.python.org/) 3.12 嵌入版 | 本地运行时 | PSF License |
 | [requests](https://requests.readthedocs.io/) / [urllib3](https://urllib3.readthedocs.io/) / [certifi](https://certifi.io/) / [idna](https://github.com/kjd/idna) / [charset-normalizer](https://github.com/jawah/charset_normalizer) / [PySocks](https://github.com/Anorov/PySocks) | HTTP 请求与 Cookie 支持 | Apache-2.0 / MIT / MPL-2.0 / BSD / MIT / BSD |
 
-许可证文本随附在 `licenses\` 目录 完整声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) FFmpeg 默认不随压缩包分发（启动器优先使用本机已有的 FFmpeg 缺失时由安装脚本下载） 因此本包不改变 FFmpeg 的许可方式
+许可证文本随附在 `licenses\` 目录 完整声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 免安装便携版默认不随包附带 FFmpeg / FFprobe（启动器优先使用本机已有的 FFmpeg 缺失时由安装脚本下载）；Windows 桌面安装版内置 FFmpeg / FFprobe 的 GPL 构建 并随安装包附带 `licenses\FFmpeg-GPLv3.txt` 与第三方声明
 
 设计上参考了这些开源项目的公开做法：yt-dlp 的格式选择与输出模板 `gallery-dl` 的 `-D/-f/--filter` 用法 以及开源社区关于抖音分享页 `_ROUTER_DATA` 和小红书笔记公开页 `__INITIAL_STATE__` 的解析经验；没有把外部解析服务作为核心依赖 BugPk 仅作为快手 / 视频号 / 微博的可选兜底 失败时会给出明确提示
 
@@ -208,6 +223,7 @@ python run.py --no-open --port 17890 --data data-dev
 
 ### v1.0.5（2026-12-27）
 
+- 新增 **Windows 桌面安装版**（`LinkPick-v1.0.5-Setup.exe` 约 136 MB）：WebView2 原生窗口 不打开浏览器也没有控制台；内置 FFmpeg / FFprobe 与全部运行依赖 默认安装到 `%LOCALAPPDATA%\Programs\LinkPick` 无需管理员权限 应用图标更新为猫图 公司名改为 `Wa0g21f6N`
 - 修复带 YouTube 登录态 cookies 后部分视频解析失败（此前 v1.0.3 表现为 `The page needs to be reloaded.` 被误归类为普通 `ENGINE` 错误）：
   - 升级引擎为 **yt-dlp 2026.12.12** 以 Python 模块形式放在 `vendor/yt_dlp`；新增 **yt-dlp-ejs 0.9.0** 与 **quickjs-ng 0.19.0**（`bin/qjs.exe` 约 1.9 MB）；
   - `extract._ytdlp_base()` 改用 `runtime\python.exe -m yt_dlp` 并自动追加 `--js-runtimes quickjs:<bin\qjs.exe>` 使 yt-dlp-ejs 能求解 YouTube 的 JS 挑战并拿到直链；
