@@ -16,6 +16,7 @@ if str(ROOT) not in sys.path:
 from app import config, extract  # noqa: E402
 from app.httpkit import AppError  # noqa: E402
 from app.platforms import detect_platform  # noqa: E402
+from app.server import Handler  # noqa: E402
 
 
 class UrlTests(unittest.TestCase):
@@ -80,6 +81,85 @@ class ErrorClassificationTests(unittest.TestCase):
                 self.assertTrue(err.message)
                 self.assertTrue(err.hint)
 
+    def test_youtube_verify_hint_mentions_login_and_proxy(self):
+        err = extract.classify_engine_error(
+            "ERROR: [youtube] AcTym3OESBI: Sign in to confirm you're not a bot. Use --cookies-from-browser",
+            "youtube",
+            "yt-dlp",
+        )
+        self.assertEqual(err.code, "VERIFY")
+        self.assertIn("YouTube", err.message)
+        self.assertIn("cookies.txt", err.hint)
+        self.assertIn("代理", err.hint)
+
+
+class YoutubeFallbackTests(unittest.TestCase):
+    URL = "https://www.youtube.com/watch?v=abc123"
+    BOT_ERROR = "ERROR: [youtube] abc123: Sign in to confirm you're not a bot. Use --cookies-from-browser"
+
+    @mock.patch("app.extract._run_simple")
+    def test_fallback_uses_alternative_client_with_real_formats(self, run):
+        info = {
+            "title": "备用客户端视频",
+            "formats": [
+                {"format_id": "18", "ext": "mp4", "height": 360, "vcodec": "avc1", "acodec": "mp4a"},
+                {"format_id": "sb0", "ext": "mhtml", "height": 180, "vcodec": "none", "acodec": "none"},
+            ],
+            "thumbnail": "https://i.ytimg.com/vi/abc123/hqdefault.jpg",
+        }
+        run.side_effect = [
+            (1, "", self.BOT_ERROR),
+            (0, json.dumps(info), ""),
+        ]
+        data, err, rc = extract._probe_ytdlp_raw(self.URL, {"proxy": ""})
+        self.assertEqual(run.call_count, 2)
+        self.assertEqual(data["_ytdlp_client"], "android_vr")
+        self.assertEqual(rc, 0)
+        fallback_cmd = run.call_args_list[1][0][0]
+        self.assertIn("youtube:player_client=android_vr", fallback_cmd)
+        self.assertIn("--ignore-no-formats-error", fallback_cmd)
+        probe = extract._build_from_ytdlp(data, self.URL, "youtube", {"proxy": ""})
+        self.assertTrue(probe["has_video"])
+        self.assertEqual(probe["_ytdlp_client"], "android_vr")
+        self.assertNotIn("_ytdlp_client", extract.build_public_probe(probe))
+        self.assertEqual(extract._ytdlp_probe_extra(probe), ["--extractor-args", "youtube:player_client=android_vr"])
+
+    @mock.patch("app.extract._run_simple")
+    def test_fallback_rejects_storyboards_and_keeps_bot_error(self, run):
+        storyboard = {
+            "title": "只有预览图",
+            "formats": [
+                {"format_id": "sb0", "ext": "mhtml", "height": 180, "vcodec": "none", "acodec": "none", "protocol": "mhtml"},
+                {"format_id": "sb1", "ext": "mhtml", "height": 90, "vcodec": "none", "acodec": "none", "protocol": "mhtml"},
+            ],
+        }
+        run.side_effect = [
+            (1, "", self.BOT_ERROR),
+            (0, json.dumps(storyboard), ""),
+            (0, json.dumps(storyboard), ""),
+            (0, json.dumps(storyboard), ""),
+        ]
+        data, err, rc = extract._probe_ytdlp_raw(self.URL, {"proxy": ""})
+        self.assertIsNone(data)
+        self.assertIn("not a bot", err)
+        self.assertEqual(rc, 1)
+        self.assertEqual(run.call_count, 1 + len(extract.YOUTUBE_FALLBACK_CLIENTS))
+        self.assertFalse(extract._ytdlp_info_has_media(storyboard))
+
+    @mock.patch("app.extract._run_simple")
+    def test_fallback_only_runs_for_youtube_bot_errors(self, run):
+        non_youtube = "https://example.com/video/abc"
+        run.return_value = (1, "", self.BOT_ERROR)
+        data, err, rc = extract._probe_ytdlp_raw(non_youtube, {"proxy": ""})
+        self.assertIsNone(data)
+        self.assertEqual(run.call_count, 1)
+        run.reset_mock()
+        run.return_value = (1, "", "ERROR: [youtube] abc123: Video unavailable")
+        data, err, rc = extract._probe_ytdlp_raw(self.URL, {"proxy": ""})
+        self.assertIsNone(data)
+        self.assertEqual(run.call_count, 1)
+        self.assertEqual(extract._ytdlp_probe_extra({"platform": "bilibili", "_ytdlp_client": "android_vr"}), [])
+
 
 class HelperTests(unittest.TestCase):
     def test_parse_count(self):
@@ -116,6 +196,18 @@ class HelperTests(unittest.TestCase):
         self.assertIn("b[height<=720][vcodec^=avc1]", capped)
         self.assertTrue(capped.endswith("b[height<=720]"))
 
+    def test_cover_candidate_helpers(self):
+        probe = {
+            "_cover_candidates": ["//img.example/a.jpg", "https://img.example/a.jpg", "https://img.example/b.jpg"],
+            "_cover_remote": "https://img.example/c.jpg",
+        }
+        self.assertEqual(
+            extract.cover_urls_for(probe),
+            ["https://img.example/a.jpg", "https://img.example/b.jpg", "https://img.example/c.jpg"],
+        )
+        self.assertEqual(extract.cover_urls_for({"_cover_remote": "https://img.example/c.jpg"}), ["https://img.example/c.jpg"])
+        self.assertEqual(extract.cover_urls_for({}), [])
+
 
 class ProbeBuilderTests(unittest.TestCase):
     def setUp(self):
@@ -141,6 +233,8 @@ class ProbeBuilderTests(unittest.TestCase):
         self.assertEqual(p["platform_mark"], "YT")
         self.assertTrue(p["has_video"])
         self.assertTrue(p["has_audio"])
+        self.assertTrue(p["has_cover"])
+        self.assertTrue(p["capabilities"]["cover"])
         self.assertFalse(p["has_photos"])
         self.assertFalse(p["capabilities"]["photos"])
         self.assertTrue(p["capabilities"]["video"])
@@ -155,6 +249,53 @@ class ProbeBuilderTests(unittest.TestCase):
         self.assertNotIn("_media", pub)
         self.assertNotIn("_cover_remote", pub)
         self.assertTrue(pub["cover"].startswith("/api/image?url="))
+
+    def test_ytdlp_thumbnail_candidates(self):
+        info = {
+            "id": "1", "title": "封面候选", "webpage_url": "https://www.bilibili.com/video/BV1",
+            "thumbnail": "http://i0.hdslb.com/bfs/archive/cover.jpg",
+            "thumbnails": [
+                {"url": "http://i0.hdslb.com/bfs/archive/360.jpg", "width": 640, "height": 360, "preference": -1},
+                {"url": "http://i0.hdslb.com/bfs/archive/1080.jpg", "width": 1920, "height": 1080, "preference": 0},
+            ],
+            "formats": [{"height": 360, "vcodec": "avc1", "acodec": "none", "ext": "mp4"}],
+        }
+        p = extract._build_from_ytdlp(info, "https://www.bilibili.com/video/BV1", "bilibili", self.settings)
+        self.assertEqual(p["_cover_remote"], "http://i0.hdslb.com/bfs/archive/cover.jpg")
+        self.assertEqual(p["_cover_candidates"][0], "http://i0.hdslb.com/bfs/archive/cover.jpg")
+        self.assertIn("http://i0.hdslb.com/bfs/archive/1080.jpg", p["_cover_candidates"])
+        self.assertEqual(len(p["_cover_candidates"]), 3)
+        self.assertTrue(p["has_cover"])
+        self.assertTrue(p["capabilities"]["cover"])
+
+    def test_video_without_thumbnail_has_no_cover(self):
+        info = {
+            "id": "2", "title": "无封面视频", "webpage_url": "https://example.com/v/2",
+            "formats": [{"height": 720, "vcodec": "avc1", "acodec": "mp4a", "ext": "mp4"}],
+        }
+        p = extract._build_from_ytdlp(info, "https://example.com/v/2", "generic", self.settings)
+        self.assertFalse(p["has_cover"])
+        self.assertFalse(p["capabilities"]["cover"])
+        self.assertEqual(p["_cover_candidates"], [])
+
+    def test_cover_auto_added_only_with_video(self):
+        probe = {"capabilities": {"video": True, "cover": True, "photos": False, "audio": True, "caption": True}}
+        opts = Handler._validate_options(None, probe, {"types": ["video", "audio", "caption"], "quality": "720", "audio_format": "mp3"})
+        self.assertEqual(opts["types"], ["video", "cover", "audio", "caption"])
+        self.assertEqual(Handler._validate_options(None, probe, {"types": ["caption"]})["types"], ["caption"])
+        old_probe = {
+            "capabilities": {"video": True, "photos": False, "audio": False, "caption": True},
+            "_cover_remote": "https://img.example/old-cover.jpg",
+        }
+        self.assertEqual(Handler._validate_options(None, old_probe, {"types": ["video"]})["types"], ["video", "cover"])
+        no_cover = {"capabilities": {"video": True, "photos": False, "audio": False, "caption": True}}
+        self.assertEqual(Handler._validate_options(None, no_cover, {"types": ["video"]})["types"], ["video"])
+        # A standalone API request for the cover is allowed when the probe has one.
+        self.assertEqual(Handler._validate_options(None, probe, {"types": ["cover"]})["types"], ["cover"])
+        # Unknown/unsupported requested cover is dropped; if nothing remains it errors.
+        with self.assertRaises(AppError):
+            Handler._validate_options(None, no_cover, {"types": ["cover"]})
+
 
     def test_x_video_offers_photos(self):
         info = {
@@ -401,7 +542,7 @@ class DoubaoProbeTests(unittest.TestCase):
         self.assertFalse(p["has_video"])
         self.assertFalse(p["has_audio"])
         self.assertEqual(p["kind"], "images")
-        self.assertEqual(p["capabilities"], {"video": False, "photos": True, "audio": False, "caption": True, "subtitles": False})
+        self.assertEqual(p["capabilities"], {"video": False, "cover": False, "photos": True, "audio": False, "caption": True, "subtitles": False})
         self.assertIn("清晨薄雾中的青绿色山谷", p["description"])
         self.assertIn("城市夜景", p["description"])
         self.assertEqual(p["_cover_remote"], "https://p11-flow-imagex-sign.byteimg.com/tos/a.jpeg~tplv-cthumb.png")

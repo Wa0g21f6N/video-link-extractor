@@ -15,9 +15,9 @@ from . import config, extract
 from .extract import PHOTO_GDL_PLATFORMS, StepSkipped
 from .httpkit import AppError, JobCancelled, UA_DESKTOP, UA_MOBILE, UA_WECHAT, scrub_text
 
-STEP_LABELS = {"video": "视频", "photos": "图片", "audio": "音频", "caption": "文案"}
-STEP_ORDER = ["video", "photos", "audio", "caption"]
-BASE_WEIGHTS = {"video": 55, "photos": 25, "audio": 15, "caption": 5}
+STEP_LABELS = {"video": "视频", "cover": "封面", "photos": "图片", "audio": "音频", "caption": "文案"}
+STEP_ORDER = ["video", "cover", "photos", "audio", "caption"]
+BASE_WEIGHTS = {"video": 50, "cover": 7, "photos": 24, "audio": 14, "caption": 5}
 
 MIME_BY_EXT = {
     "mp4": "video/mp4", "webm": "video/webm", "mov": "video/quicktime", "mkv": "video/x-matroska",
@@ -483,6 +483,25 @@ def _run_job(store, job_id: str, ctx: JobContext) -> None:
                     add_log(f"视频步骤失败：{exc.message} {exc.detail}".strip())
                     first_error.append(exc)
                     finish("video", "failed", exc.message)
+
+        ctx.check_cancel()
+
+        # 3. Video cover (automatic companion when video is selected)
+        if step_by_key("cover"):
+            if not caps.get("cover"):
+                skip("cover", "这个作品没有可提取的视频封面")
+            else:
+                begin("cover")
+                try:
+                    cover_path = extract.download_cover(probe, job_dir / "cover", ctx)
+                    add_result("cover", cover_path)
+                    finish("cover", "done", f"已保存视频封面 · {cover_path.name}")
+                except StepSkipped as exc:
+                    finish("cover", "skipped", str(exc))
+                except AppError as exc:
+                    add_log(f"封面步骤失败：{exc.message} {exc.detail}".strip())
+                    first_error.append(exc)
+                    finish("cover", "failed", exc.message)
 
         ctx.check_cancel()
 

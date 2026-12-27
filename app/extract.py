@@ -311,6 +311,84 @@ def _ytdlp_base(settings: dict) -> list[str]:
     return cmd
 
 
+YOUTUBE_FALLBACK_CLIENTS = ("android_vr", "ios", "web_creator")
+_YOUTUBE_HOST_RE = re.compile(
+    r"^https?://([^/]+\.)?(youtube\.com|youtube-nocookie\.com|youtu\.be)(:\d+)?([/?#]|$)",
+    re.I,
+)
+
+
+def _is_youtube_url(url: str) -> bool:
+    return bool(_YOUTUBE_HOST_RE.match((url or "").strip()))
+
+
+def _looks_like_bot_check(text: str) -> bool:
+    low = (text or "").lower()
+    return any(k in low for k in (
+        "sign in to confirm", "not a bot", "confirm you're not a bot",
+        "confirm you’re not a bot", "verify you are human", "captcha",
+    ))
+
+
+def _parse_ytdlp_json(text: str) -> dict | None:
+    text = (text or "").strip()
+    if not text:
+        return None
+    try:
+        data = json.loads(text)
+        if isinstance(data, dict):
+            return data
+    except Exception:
+        pass
+    for line in reversed(text.splitlines()):
+        line = line.strip()
+        if not line.startswith("{"):
+            continue
+        try:
+            data = json.loads(line)
+            if isinstance(data, dict):
+                return data
+        except Exception:
+            continue
+    return None
+
+
+def _ytdlp_info_has_media(info: dict) -> bool:
+    """True when a YouTube fallback response contains real audio/video, not storyboards."""
+    if not isinstance(info, dict):
+        return False
+    entries = [e for e in info.get("entries") or [] if isinstance(e, dict)] if isinstance(info.get("entries"), list) else []
+    eff = entries[0] if entries else info
+    formats = eff.get("formats") or info.get("formats") or []
+    if not isinstance(formats, list):
+        return False
+    for f in formats:
+        if not isinstance(f, dict):
+            continue
+        vcodec = f.get("vcodec")
+        acodec = f.get("acodec")
+        v_ext = str(f.get("video_ext") or "").lower()
+        a_ext = str(f.get("audio_ext") or "").lower()
+        if vcodec not in (None, "none") or acodec not in (None, "none"):
+            return True
+        if v_ext not in ("", "none") or a_ext not in ("", "none"):
+            return True
+        if not any(k in f for k in ("vcodec", "acodec", "video_ext", "audio_ext")):
+            if str(f.get("ext") or "").lower() in VIDEO_EXTS or str(f.get("ext") or "").lower() in AUDIO_EXTS:
+                return True
+    return False
+
+
+def _ytdlp_probe_extra(probe: dict) -> list[str]:
+    """Reuse the YouTube client that succeeded during probing for later downloads."""
+    if probe.get("platform") != "youtube":
+        return []
+    client = str(probe.get("_ytdlp_client") or "")
+    if re.fullmatch(r"[a-z0-9_]+", client):
+        return ["--extractor-args", f"youtube:player_client={client}"]
+    return []
+
+
 def _gallery_base(settings: dict) -> list[str]:
     if not config.gallery_version():
         raise AppError(
@@ -340,6 +418,12 @@ def classify_engine_error(text: str, platform: str | None = None, engine: str = 
     if has("widevine", "playready", "drm"):
         return AppError("DRM", "该内容受 DRM 版权保护，无法提取", "请选择公开、未加密的作品。", detail)
     if has("sign in to confirm", "not a bot", "captcha", "verify you are human", "人机验证", "confirm you’re not a bot"):
+        if platform == "youtube":
+            return AppError(
+                "VERIFY", "YouTube 要求登录确认，当前网络出口被判定需要额外验证",
+                "视频本身通常仍然公开，但 YouTube 限制了当前网络出口的免登录访问。软件已自动尝试多个播放客户端；仍失败时，请在设置里导入已登录 YouTube 的 cookies.txt（含 youtube.com），或切换可用的代理节点 / 网络后重试。",
+                detail,
+            )
         return AppError(
             "VERIFY", "平台要求人机验证，当前网络被判定为需要额外验证",
             "在设置里配置可用的代理后重试；如果仍失败，导入浏览器导出的 cookies.txt。", detail,
@@ -393,28 +477,36 @@ def classify_engine_error(text: str, platform: str | None = None, engine: str = 
 
 
 def _probe_ytdlp_raw(url: str, settings: dict) -> tuple[dict | None, str, int]:
-    cmd = _ytdlp_base(settings) + [
-        "-J", "--no-playlist", "--playlist-items", "1",
-        "--socket-timeout", "10", "--retries", "1", "--extractor-retries", "1", url,
-    ]
-    rc, out, err = _run_simple(cmd, timeout=30)
+    def run(extra: list[str] | None = None, timeout: int = 30):
+        cmd = _ytdlp_base(settings) + (extra or []) + [
+            "-J", "--no-playlist", "--playlist-items", "1",
+            "--socket-timeout", "10", "--retries", "1", "--extractor-retries", "1", url,
+        ]
+        return _run_simple(cmd, timeout=timeout)
+
+    rc, out, err = run()
     if rc == 0 and out.strip():
-        text = out.strip()
-        try:
-            data = json.loads(text)
-            if isinstance(data, dict):
-                return data, err, rc
-        except Exception:
-            for line in reversed(text.splitlines()):
-                line = line.strip()
-                if line.startswith("{"):
-                    try:
-                        data = json.loads(line)
-                        if isinstance(data, dict):
-                            return data, err, rc
-                    except Exception:
-                        continue
-    return None, err or out, rc
+        data = _parse_ytdlp_json(out)
+        if isinstance(data, dict):
+            return data, err, rc
+
+    primary_err = err or out
+    # YouTube increasingly rejects anonymous requests on some videos/exit IPs with
+    # "Sign in to confirm you're not a bot". The default player clients can fail
+    # while another public client still returns real formats, so retry those
+    # before surfacing the verification error. Storyboard-only responses are not
+    # accepted as a successful probe.
+    if _is_youtube_url(url) and _looks_like_bot_check(primary_err):
+        for client in YOUTUBE_FALLBACK_CLIENTS:
+            rc2, out2, err2 = run(
+                ["--ignore-no-formats-error", "--extractor-args", f"youtube:player_client={client}"],
+                timeout=22,
+            )
+            data = _parse_ytdlp_json(out2)
+            if isinstance(data, dict) and _ytdlp_info_has_media(data):
+                data["_ytdlp_client"] = client
+                return data, err2, rc2
+    return None, primary_err, rc
 
 
 def _gallery_dump_raw(url: str, settings: dict, timeout: int = 75) -> tuple[list[dict], str, int]:
@@ -586,6 +678,15 @@ def _finalize_probe(probe: dict, platform: str) -> dict:
     has_audio = bool(probe.get("has_audio"))
     photo_supported = bool(probe.get("photo_supported"))
     probe["photo_supported"] = photo_supported
+    cover_candidates: list[str] = []
+    for u in list(probe.get("_cover_candidates") or []) + [probe.get("_cover_remote") or ""]:
+        if isinstance(u, str) and u.startswith(("http://", "https://")) and u not in cover_candidates:
+            cover_candidates.append(u)
+    probe["_cover_candidates"] = cover_candidates
+    if not probe.get("_cover_remote") and cover_candidates:
+        probe["_cover_remote"] = cover_candidates[0]
+    has_cover = bool(has_video and cover_candidates)
+    probe["has_cover"] = has_cover
     if has_video and has_photos:
         probe["kind"] = "mixed"
     elif has_video:
@@ -596,6 +697,7 @@ def _finalize_probe(probe: dict, platform: str) -> dict:
         probe["kind"] = "text"
     caps = {
         "video": has_video,
+        "cover": has_cover,
         "photos": bool(photo_supported or has_photos),
         "audio": has_audio,
         "caption": True,
@@ -714,6 +816,7 @@ def _build_from_ytdlp(info: dict, url: str, platform: str, settings: dict) -> di
     tags = [str(t).lstrip("#").strip() for t in tags if str(t).strip()][:12] if isinstance(tags, list) else []
 
     thumb = eff.get("thumbnail") or raw_info.get("thumbnail") or ""
+    ranked_thumbs: list[tuple[tuple[int, int], str]] = []
     if not thumb:
         thumbs = raw_info.get("thumbnails") or eff.get("thumbnails") or []
         if isinstance(thumbs, list):
@@ -721,6 +824,20 @@ def _build_from_ytdlp(info: dict, url: str, platform: str, settings: dict) -> di
                 if isinstance(th, dict) and th.get("url"):
                     thumb = th["url"]
                     break
+    for source_info in (eff, raw_info):
+        for th in source_info.get("thumbnails") or []:
+            if isinstance(th, dict) and isinstance(th.get("url"), str) and th["url"].startswith(("http://", "https://")):
+                try:
+                    score = (int(th.get("preference") or 0), int(th.get("width") or 0) * int(th.get("height") or 0))
+                except (TypeError, ValueError):
+                    score = (0, 0)
+                ranked_thumbs.append((score, th["url"]))
+    ranked_thumbs.sort(key=lambda x: x[0], reverse=True)
+    cover_candidates: list[str] = []
+    for u in [thumb] + [u for _, u in ranked_thumbs]:
+        if isinstance(u, str) and u.startswith(("http://", "https://")) and u not in cover_candidates:
+            cover_candidates.append(u)
+    thumb = cover_candidates[0] if cover_candidates else ""
     stats = _clean_stats({
         "views": eff.get("view_count", raw_info.get("view_count")),
         "likes": eff.get("like_count", raw_info.get("like_count")),
@@ -755,6 +872,7 @@ def _build_from_ytdlp(info: dict, url: str, platform: str, settings: dict) -> di
         "author_handle": handle,
         "cover_remote": thumb,
         "_cover_remote": thumb,
+        "_cover_candidates": cover_candidates,
         "duration": duration,
         "timestamp": ts if isinstance(ts, (int, float)) else 0,
         "stats": stats,
@@ -774,6 +892,8 @@ def _build_from_ytdlp(info: dict, url: str, platform: str, settings: dict) -> di
         "webpage_url": raw_info.get("webpage_url") or url,
         "_media": {"max_height": max_height},
     }
+    if info.get("_ytdlp_client"):
+        probe["_ytdlp_client"] = str(info["_ytdlp_client"])
     return _finalize_probe(probe, platform)
 
 
@@ -985,16 +1105,30 @@ def _probe_douyin(url: str, settings: dict) -> dict:
     handle = str(author.get("unique_id") or author.get("short_id") or "")
     if handle and not handle.startswith("@"):
         handle = "@" + handle
-    cover = ""
+    cover_candidates: list[str] = []
     if images:
-        cover = images[0][0]
+        cover_candidates = list(images[0])
     else:
-        cov = video.get("cover") if isinstance(video.get("cover"), dict) else {}
-        cov_urls = [u for u in (cov.get("url_list") or []) if isinstance(u, str)]
-        if cov_urls:
-            cover = cov_urls[0]
-        elif play_list:
-            cover = play_list[0]
+        for key in ("origin_cover", "cover", "dynamic_cover"):
+            cov = video.get(key)
+            if not isinstance(cov, dict):
+                continue
+            for u in cov.get("url_list") or []:
+                if isinstance(u, str) and u.startswith(("http://", "https://")) and u not in cover_candidates:
+                    cover_candidates.append(u)
+        for bt in video.get("big_thumbs") or []:
+            if not isinstance(bt, dict):
+                continue
+            for u in bt.get("url_list") or []:
+                if isinstance(u, str) and u.startswith(("http://", "https://")) and u not in cover_candidates:
+                    cover_candidates.append(u)
+        if not cover_candidates:
+            # Some older/partial SSR payloads use a plain thumb field.
+            cov = video.get("thumb") if isinstance(video.get("thumb"), dict) else {}
+            for u in cov.get("url_list") or []:
+                if isinstance(u, str) and u.startswith(("http://", "https://")) and u not in cover_candidates:
+                    cover_candidates.append(u)
+    cover = cover_candidates[0] if cover_candidates else ""
     try:
         dur_raw = float(video.get("duration") or item.get("duration") or 0)
     except (TypeError, ValueError):
@@ -1032,6 +1166,7 @@ def _probe_douyin(url: str, settings: dict) -> dict:
         "author_handle": handle,
         "cover_remote": cover,
         "_cover_remote": cover,
+        "_cover_candidates": cover_candidates,
         "duration": duration if has_video else 0,
         "timestamp": item.get("create_time") or 0,
         "stats": stats,
@@ -1157,9 +1292,20 @@ def _probe_xhs(url: str, settings: dict) -> dict:
         tags = list(dict.fromkeys(re.findall(r"#([^#\s@]+)", desc)))[:12]
     if not tags and title_raw:
         tags = list(dict.fromkeys(re.findall(r"#([^#\s@]+)", title_raw)))[:12]
-    cover = image_urls[0][0] if image_urls else ""
-    if not cover and video:
-        cover = next(iter(_first_url_from_obj(video.get("image") or video.get("cover") or {}, require_mp4=False)), "")
+    cover_candidates: list[str] = []
+    if image_urls:
+        cover_candidates.extend(image_urls[0])
+    if video:
+        for vobj in (video.get("image"), video.get("cover")):
+            if not isinstance(vobj, dict):
+                continue
+            for u in _first_url_from_obj(vobj, require_mp4=False):
+                path_low = (urlparse(u).path or "").lower()
+                if any(x in path_low for x in (".mp4", ".m3u8", ".mov", ".flv", ".webm")):
+                    continue
+                if u.startswith(("http://", "https://")) and u not in cover_candidates:
+                    cover_candidates.append(u)
+    cover = cover_candidates[0] if cover_candidates else ""
     note_id = str(note.get("noteId") or note.get("id") or note.get("note_id") or "")
     if not note_id:
         m = re.search(r"/(?:explore|discovery/item|item)/([0-9a-fA-F]{24})", final + " " + url)
@@ -1176,6 +1322,7 @@ def _probe_xhs(url: str, settings: dict) -> dict:
         "author_handle": handle,
         "cover_remote": cover,
         "_cover_remote": cover,
+        "_cover_candidates": cover_candidates,
         "duration": 0,
         "timestamp": ts_value,
         "stats": stats,
@@ -1608,17 +1755,19 @@ def _probe_bugpk(url: str, platform: str, settings: dict) -> dict | None:
             handle = "@" + handle
         title = one_line(d.get("title") or d.get("desc") or "未命名作品", 90)
         desc = clean_text(d.get("desc") or d.get("description") or d.get("title") or "")
-        cover = ""
+        cover_candidates: list[str] = []
         for key in ("cover", "pic", "thumbnail", "cover_url"):
             v = d.get(key)
             if isinstance(v, str) and v.startswith("http"):
-                cover = v
-                break
-            if isinstance(v, list) and v and isinstance(v[0], str):
-                cover = v[0]
-                break
-        if not cover and images:
-            cover = images[0][0]
+                if v not in cover_candidates:
+                    cover_candidates.append(v)
+            if isinstance(v, list):
+                for u in v:
+                    if isinstance(u, str) and u.startswith("http") and u not in cover_candidates:
+                        cover_candidates.append(u)
+        if not cover_candidates and images:
+            cover_candidates.extend(images[0])
+        cover = cover_candidates[0] if cover_candidates else ""
         has_video = bool(urls)
         has_photos = bool(images)
         probe = {
@@ -1630,6 +1779,7 @@ def _probe_bugpk(url: str, platform: str, settings: dict) -> dict | None:
             "author_handle": handle,
             "cover_remote": cover,
             "_cover_remote": cover,
+            "_cover_candidates": cover_candidates,
             "duration": 0,
             "timestamp": 0,
             "stats": {},
@@ -1699,6 +1849,7 @@ def _probe_meta(url: str, settings: dict, platform: str) -> dict | None:
         "author_handle": "",
         "cover_remote": images[0] if images else "",
         "_cover_remote": images[0] if images else "",
+        "_cover_candidates": list(images),
         "duration": 0,
         "timestamp": 0,
         "stats": {},
@@ -2053,6 +2204,7 @@ def download_video_ytdlp(probe: dict, options: dict, dest_dir: Path, ctx) -> tup
     ]
     if ff:
         cmd += ["--ffmpeg-location", str(ff.parent)]
+    cmd += _ytdlp_probe_extra(probe)
     url = probe.get("resolved_url") or probe.get("url")
     # resolved_url may carry expired tokens for some sites; prefer the original URL when it is
     # not a canonical redirect supplied by the platform.
@@ -2111,6 +2263,7 @@ def download_audio_ytdlp(probe: dict, audio_format: str, dest_dir: Path, ctx) ->
     ]
     if ff:
         cmd += ["--ffmpeg-location", str(ff.parent)]
+    cmd += _ytdlp_probe_extra(probe)
     cmd.append(probe.get("resolved_url") or probe.get("url"))
     printed: list[str] = []
 
@@ -2162,6 +2315,90 @@ def _image_content_ok(path: Path, ctype: str, url: str) -> bool:
     if ctype in ("application/octet-stream", "") and _image_ext_from_url(url):
         return True
     return False
+
+
+def cover_urls_for(probe: dict) -> list[str]:
+    """Return ordered candidate URLs for the video cover image."""
+    raw = list(probe.get("_cover_candidates") or [])
+    if probe.get("_cover_remote"):
+        raw.append(probe.get("_cover_remote"))
+    out: list[str] = []
+    for u in raw:
+        if not isinstance(u, str):
+            continue
+        u = u.strip()
+        if u.startswith("//"):
+            u = "https:" + u
+        if u.startswith(("http://", "https://")) and u not in out:
+            out.append(u)
+    return out[:8]
+
+
+def download_cover(probe: dict, dest_dir: Path, ctx) -> Path:
+    """Download the original video cover (with candidate-URL fallback)."""
+    urls = cover_urls_for(probe)
+    if not urls:
+        raise StepSkipped("这个作品没有可提取的封面")
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    source = probe.get("source") or ""
+    ref = probe.get("_ref") or referer_for(probe.get("url") or "") or ""
+    ua = UA_DESKTOP
+    if source == "douyin-ssr":
+        ua = UA_MOBILE
+        ref = "https://www.douyin.com/"
+    elif source == "xhs-ssr":
+        ua = UA_DESKTOP
+        ref = "https://www.xiaohongshu.com/"
+    elif source == "bugpk":
+        ua = UA_WECHAT
+        ref = probe.get("resolved_url") or ref
+    elif source == "page-meta":
+        ua = UA_DESKTOP
+        ref = probe.get("resolved_url") or ref
+    headers = {"User-Agent": ua}
+    if ref:
+        headers["Referer"] = ref
+    errors: list[str] = []
+    ctx.report(0.05, "正在下载视频封面…")
+    for i, u in enumerate(urls):
+        ctx.check_cancel()
+        cand = dest_dir / f"_cover_{i}.part"
+
+        def on_prog(downloaded: int, total_bytes: int | None) -> None:
+            if total_bytes:
+                ctx.report(0.08 + 0.82 * min(1.0, downloaded / total_bytes), "正在下载视频封面…")
+            else:
+                ctx.report(0.35, "正在下载视频封面…")
+
+        try:
+            res = ctx.download(u, cand, headers=headers, on_progress=on_prog)
+        except AppError as exc:
+            errors.append(exc.message)
+            try:
+                cand.unlink(missing_ok=True)
+            except OSError:
+                pass
+            continue
+        ctype = res.get("content_type") or ""
+        if not _image_content_ok(cand, ctype, u):
+            errors.append("返回内容不是图片")
+            try:
+                cand.unlink(missing_ok=True)
+            except OSError:
+                pass
+            continue
+        ext = _image_ext_from_ctype(ctype) or _image_ext_from_url(u) or ".jpg"
+        final = unique_path(dest_dir / f"video_cover{ext}")
+        try:
+            os.replace(cand, final)
+            return final
+        except OSError:
+            errors.append("保存封面失败")
+    raise AppError(
+        "COVER", "视频封面下载失败",
+        hint="封面地址可能已过期，重新解析链接后再试。",
+        detail="; ".join(errors[-3:]),
+    )
 
 
 def download_images_direct(
@@ -2297,6 +2534,7 @@ def download_subtitles(probe: dict, dest_dir: Path, ctx) -> list[Path]:
     ]
     if ff:
         cmd += ["--ffmpeg-location", str(ff.parent)]
+    cmd += _ytdlp_probe_extra(probe)
     cmd.append(probe.get("url") or probe.get("resolved_url"))
     rc, tail = ctx.run_stream(cmd)
     files = [

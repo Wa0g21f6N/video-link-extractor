@@ -23,7 +23,7 @@ SETTINGS_PATH = DATA_DIR / "settings.json"
 COOKIE_PATH = DATA_DIR / "cookies.txt"
 
 APP_NAME = "拾取 LinkPick"
-APP_VERSION = "1.0.2"
+APP_VERSION = "1.0.4"
 
 IS_WINDOWS = os.name == "nt"
 CREATE_NO_WINDOW = 0x08000000 if IS_WINDOWS else 0

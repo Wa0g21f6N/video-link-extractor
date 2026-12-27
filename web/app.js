@@ -9,12 +9,13 @@
 
   const TYPE_META = {
     video: { label: "视频", icon: "video" },
+    cover: { label: "封面", icon: "photo" },
     photos: { label: "图片", icon: "photo" },
     caption: { label: "文案", icon: "text" },
     audio: { label: "音频", icon: "audio" },
   };
-  const TYPE_ORDER = ["video", "photos", "audio", "caption"];
-  const CATEGORY_ORDER = ["video", "photos", "audio", "caption", "subtitle"];
+  const TYPE_ORDER = ["video", "cover", "photos", "audio", "caption"];
+  const CATEGORY_ORDER = ["video", "cover", "photos", "audio", "caption", "subtitle"];
   const STATUS_LABEL = {
     queued: "排队中",
     running: "提取中",
@@ -28,6 +29,7 @@
     "gallery-dl": "gallery-dl 图库引擎",
     "douyin-ssr": "抖音公开页直采",
     "xhs-ssr": "小红书公开页直采",
+    "doubao-ssr": "豆包分享页直采",
     "bugpk": "公开解析接口",
     "page-meta": "通用页面读取",
   };
@@ -369,7 +371,7 @@
     const selected = enabled && state.selected.has(type);
     let sub = "";
     if (type === "video") {
-      sub = enabled ? "MP4 · 清晰度可选" : (probe.has_photos ? "图文作品没有视频" : "该作品不含视频");
+      sub = enabled ? `MP4 · 可选清晰度${caps.cover ? " · 含封面" : ""}` : (probe.has_photos ? "图文作品没有视频" : "该作品不含视频");
     } else if (type === "photos") {
       if (!enabled) sub = "该作品不含图片";
       else if (probe.image_count) sub = `原图 · ${probe.image_count} 张`;
@@ -417,8 +419,10 @@
     if (!qualities.some((q) => String(q.value) === String(state.quality))) state.quality = String(qualities[0].value);
     const showQuality = state.selected.has("video") && caps.video;
     const showAudioFormat = state.selected.has("audio") && caps.audio;
+    const showCoverNote = showQuality && caps.cover;
     let note = "";
-    if (showQuality && showAudioFormat) note = "音频会直接从下载好的视频中分离，不会重复下载。";
+    if (showCoverNote) note = "会同时保存视频封面原图。";
+    if (showQuality && showAudioFormat) note += `${note ? " " : ""}音频会直接从下载好的视频中分离，不会重复下载。`;
     else if (showAudioFormat) note = "只取音频时，会自动下载最佳音频流并转码。";
     else if (state.selected.size === 0) note = "请至少选择一种要取回的内容。";
 
@@ -442,6 +446,7 @@
     const advancedHtml = (qualityHtml || audioHtml) ? `<div class="opt-advanced">${qualityHtml}${audioHtml}${note ? `<div class="opt-note">${esc(note)}</div>` : ""}</div>` : "";
 
     const selectedLabels = TYPE_ORDER.filter((t) => state.selected.has(t) && caps[t]).map((t) => TYPE_META[t].label);
+    if (showCoverNote && caps.cover && !selectedLabels.includes(TYPE_META.cover.label)) selectedLabels.splice(1, 0, TYPE_META.cover.label);
     const summary = selectedLabels.length ? `将取回：<b>${esc(selectedLabels.join("、"))}</b>` : "还没有选择要取回的内容";
     const coverHtml = probe.cover
       ? `<img src="${esc(probe.cover)}" alt="" loading="eager" onerror="this.style.display='none'">`
@@ -670,7 +675,9 @@
     for (const r of results) (groups[r.category] = groups[r.category] || []).push(r);
     const parts = [];
     const photos = groups.photos || [];
-    const photoIndex = new Map(photos.map((p, i) => [p, i]));
+    const covers = groups.cover || [];
+    const gallery = [...covers, ...photos];
+    const photoIndex = new Map(gallery.map((p, i) => [p, i]));
 
     if (groups.video && groups.video.length) {
       const videos = groups.video.map((r) => {
@@ -687,6 +694,25 @@
         </div>`;
       });
       parts.push(`<div class="result-section"><div class="result-label">${ico("video")} 视频</div>${videos.join("")}</div>`);
+    }
+
+    if (covers.length) {
+      const c = covers[0];
+      const coverMeta = [String(c.ext || "").toUpperCase(), fmtSize(c.size)].filter(Boolean).join(" · ");
+      parts.push(`<div class="result-section">
+        <div class="result-label">${ico("photo")} 视频封面</div>
+        <div class="cover-box">
+          <button type="button" class="cover-thumb" data-action="lightbox" data-job-id="${esc(job.id)}" data-photo-index="${photoIndex.get(c)}" aria-label="放大查看视频封面">
+            <img loading="lazy" src="${esc(c.url)}" alt="视频封面" onerror="this.style.opacity='0'">
+            <span class="pt-zoom">${ico("plus")}</span>
+          </button>
+          <div class="cover-mid">
+            <div class="cover-name" title="${esc(c.name)}">${esc(c.name)}</div>
+            <div class="cover-meta">${esc(coverMeta)}</div>
+          </div>
+          <a class="btn btn-ghost btn-sm" href="${esc(c.download_url)}" download="${esc(c.name)}">${ico("download", "sm")}下载封面</a>
+        </div>
+      </div>`);
     }
 
     if (photos.length) {
@@ -999,7 +1025,7 @@
   function openLightbox(jobId, index) {
     const job = state.jobs.find((j) => j.id === jobId);
     if (!job) return;
-    const photos = (job.results || []).filter((r) => r.category === "photos");
+    const photos = (job.results || []).filter((r) => r.category === "photos" || r.category === "cover");
     if (!photos.length) return;
     state.lightbox = { jobId, photos, index: Math.max(0, Math.min(photos.length - 1, index)) };
     const box = $("#lightbox");

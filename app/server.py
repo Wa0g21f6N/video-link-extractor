@@ -88,7 +88,7 @@ def _resolve_result_path(job_dir: Path, relpath: str) -> Path:
 def _zip_folder(category: str) -> str:
     return {
         "video": "视频", "audio": "音频", "photos": "图片",
-        "caption": "文案", "subtitle": "字幕",
+        "caption": "文案", "subtitle": "字幕", "cover": "封面",
     }.get(category, "其他")
 
 
@@ -493,11 +493,24 @@ class Handler(BaseHTTPRequestHandler):
         if not isinstance(raw_types, list):
             raw_types = []
         caps = probe.get("capabilities") or {}
-        types = [t for t in ("video", "photos", "audio", "caption") if t in raw_types]
+        types = [t for t in ("video", "cover", "photos", "audio", "caption") if t in raw_types]
+        has_cover = bool(
+            caps.get("cover")
+            or (caps.get("video") and (probe.get("_cover_candidates") or probe.get("_cover_remote")))
+        )
+        if "cover" in types and not has_cover:
+            types.remove("cover")
+        # Cover extraction is a companion option of video: selecting video
+        # automatically includes the cover step whenever one is available.
+        if "video" in types and has_cover and "cover" not in types:
+            types.insert(types.index("video") + 1, "cover")
         if not types:
             raise AppError("BAD_OPTIONS", "至少选择一种要提取的内容")
         for t in types:
-            if not caps.get(t):
+            if t == "cover":
+                if not has_cover:
+                    raise AppError("UNSUPPORTED_TYPE", "这个作品不支持提取「封面」", "请取消该项，或换一个作品链接。")
+            elif not caps.get(t):
                 raise AppError("UNSUPPORTED_TYPE", f"这个作品不支持提取「{STEP_LABELS.get(t, t)}」", "请取消该项，或换一个作品链接。")
         quality = str(body.get("quality") or "best")
         if quality != "best":
@@ -526,7 +539,7 @@ class Handler(BaseHTTPRequestHandler):
             raise AppError("BUSY", "任务仍在运行，无需重试")
         settings = config.load_settings()
         probe = self.state.store.load_probe(old_job.get("probe_id") or "")
-        if not probe or (old_job.get("source") or "") in ("douyin-ssr", "xhs-ssr", "bugpk", "page-meta"):
+        if not probe or (old_job.get("source") or "") in ("douyin-ssr", "xhs-ssr", "doubao-ssr", "bugpk", "page-meta"):
             probe = extract.probe_url(old_job.get("url") or old_job.get("resolved_url") or "", settings)
             probe["input_url"] = old_job.get("url") or ""
             probe["extra_urls"] = 0

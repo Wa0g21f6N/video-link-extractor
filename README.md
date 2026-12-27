@@ -1,10 +1,10 @@
 # 拾取 LinkPick
 
-**一个链接 全部提取** 本地运行的社媒内容提取台：粘贴分享链接或整段分享文案 一次提取视频 图片 文案与音频 支持抖音 B站 YouTube X Instagram 小红书 豆包等平台
+**一个链接 全部提取** 本地运行的社媒内容提取台：粘贴分享链接或整段分享文案 一次提取视频 封面 图片 文案与音频 支持抖音 B站 YouTube X Instagram 小红书 豆包等平台
 
 不需要注册账号 不需要云端服务 提取结果直接保存在你的电脑里 界面是一个本地 Web 应用（`http://127.0.0.1:17890`） 全部提取能力来自本机安装的开源引擎
 
-> **下载即用（普通用户）**：请前往本仓库的 **Releases** 页面 下载 `LinkPick-v1.0.2-portable.zip`（约 30.8 MB） 解压后双击 `启动拾取.bat` 本仓库的源码不包含便携 Python 运行时 yt-dlp 可执行文件与 gallery-dl 依赖；直接克隆源码开发请按下方「从源码运行」自行安装依赖
+> **下载即用（普通用户）**：请前往本仓库的 **Releases** 页面 下载 `LinkPick-v1.0.4-portable.zip`（约 31.5 MB） 解压后双击 `启动拾取.bat` 本仓库的源码不包含便携 Python 运行时 yt-dlp 可执行文件与 gallery-dl 依赖；直接克隆源码开发请按下方「从源码运行」自行安装依赖
 
 ![拾取 LinkPick 首页](docs/screenshots/home.png)
 
@@ -13,6 +13,7 @@
 | 内容 | 说明 |
 | --- | --- |
 | 视频 | 支持清晰度上限选择（最佳 / 1080P / 720P / 480P / 360P 以源站实际提供的档位为准）；默认优先 **H.264（AVC）+ AAC** 的 MP4 Windows 播放器 / 剪辑软件兼容性最好；如果源站只有 AV1 / HEVC / VP9 会自动转码为 H.264 MP4 |
+| 视频封面 | 提取视频时自动附带视频封面原图：优先使用平台 `thumbnail` / `cover` 字段的最高质量地址 保留 JPG / WebP 原格式 支持单独下载和灯箱放大 适用于所有支持视频的平台 |
 | 图片 | 图文笔记 图集 多图帖原图 豆包生图原图（优先 `image_ori_raw` 无水印原图 实测 2048×2048 PNG）；支持批量预览 灯箱放大 逐张下载和一键 ZIP |
 | 文案 | 自动生成 UTF-8 `文案.txt`：标题 作者 平台 原链接 发布时间 作品简介 话题标签 互动数据；有平台字幕时一并下载 SRT |
 | 音频 | 独立提取 MP3（192 kbps）或 M4A（AAC 192 kbps）；同时勾选视频和音频时直接从已下载视频中分离 不重复下载 |
@@ -25,7 +26,7 @@
 
 ### 直接使用（Windows 便携包 推荐）
 
-以下步骤适用于从 Releases 下载的 `LinkPick-v1.0.2-portable.zip`（或解压后的便携目录）
+以下步骤适用于从 Releases 下载的 `LinkPick-v1.0.4-portable.zip`（或解压后的便携目录）
 
 1. 双击 **`启动拾取.bat`**
 2. 浏览器自动打开 <http://127.0.0.1:17890>（没弹出就手动打开这个地址）
@@ -95,7 +96,7 @@ data\jobs\<任务ID>\
 | 哔哩哔哩 | ✅ | ✅ opus 图文 | ✅ | ✅ | yt-dlp + gallery-dl + FFmpeg | 实测 417 秒视频 360P 独立 MP3 M4A 图文动态；普通视频不提供图片 |
 | 小红书 | ✅ | ✅ 图文（同一套 SSR 解析） | ✅ | ✅ | 公开笔记页 SSR + 直链 | 实测短链视频 304.8 秒 / 640×1138 完整取回视频 + MP3 + 文案；链接需带最新 `xsec_token` 登录墙内容需 Cookie |
 | 豆包 | — | ✅ 生图原图 | ✅ 提示词 / 对话文案 | — | 公开分享页 SSR（`data-fn-args` 中的 `shareInfo`） | 实测链接 `x8GRRwoq1dGlkJIov`：1 张 2048×2048 PNG 无水印原图 + 提示词文案；另实测 5 图生图分享 全部成功 |
-| YouTube | ✅ | — | ✅ | ✅ | yt-dlp + FFmpeg | 实测 360P 视频与文案；字幕请求当时被平台 429 限流 任务自动跳过字幕并保留文案；部分视频触发人机验证 需配置代理或 `cookies.txt` |
+| YouTube | ✅ | — | ✅ | ✅ | yt-dlp + FFmpeg | 实测 360P 视频与文案；字幕请求当时被平台 429 限流 任务自动跳过字幕并保留文案；部分视频会要求登录确认 v1.0.4 起自动尝试备用播放客户端 全部失败时需导入 `cookies.txt` 或更换代理出口 |
 | X / Twitter | ✅ | ✅ 图片帖 | ✅ | ✅ 有音轨时 | yt-dlp（视频）+ gallery-dl（图片） | 实测 NASA 视频（含 MP3） 动图 单图帖；图文作品需要 galleries 引擎可用 |
 | Instagram | ✅ Reels / 视频 | ⚠️ 通常需 Cookie | ✅ | ✅ | yt-dlp + gallery-dl | 实测公开 Reel 视频；公开图片帖与轮播图通常需要登录态 `cookies.txt` |
 | 微博 | ✅ | ✅ | ✅ | ✅ | yt-dlp / gallery-dl / 公开解析接口兜底 | 由引擎适配 未在本机逐条实测 |
@@ -107,6 +108,7 @@ data\jobs\<任务ID>\
 
 - 视频清晰度以平台**公开可访问**的实际档位为准 选择「最佳画质」或某个上限后 若源站只有更低清晰度 会下载可用的最高档 并在进度完成后显示真实分辨率（来自 ffprobe 校验 而不是解析接口标签）
 - 视频编码优先 H.264：解析菜单里的最高档位按 H.264 可达的最高分辨率展示；如果站点完全没有 H.264（只有 AV1 / HEVC / VP9） 会保留下载档位并在下载后自动转码为 H.264 MP4 任务步骤会标注「已转 H.264」
+- 视频封面：只要勾选了「视频」 任务会自动增加「封面」步骤并把封面原图保存到 `cover\video_cover.*` 同时出现在结果卡片和 ZIP 中（ZIP 子目录「封面」） 封面来源覆盖抖音 `video.cover` 小红书笔记/视频封面 yt-dlp 的 `thumbnail`/`thumbnails`（B站 / YouTube / X / Instagram 等） BugPk 兜底接口的封面字段和通用页面的 `og:image` 封面失败不会影响视频本身 任务会保留已完成的结果并标记为「部分完成」
 - 对于图文与视频混合帖（例如 X） 默认同时勾选图片和视频；纯视频帖的「图片」步骤会自动跳过 不算失败
 - 一个链接只处理一条作品；合集 / 多 P 链接默认只处理第一项 并在预览里提示 需要整个列表时可自行修改源码或后续扩展
 - 豆包平台目前提取**公开分享对话中由豆包生成的图片**（`creation_block` / `image_ori_raw` 等字段） 自动下载无水印原图；纯文字对话 只有用户自己上传的参考图 以及豆包生成的视频不在本版本支持范围
@@ -119,6 +121,8 @@ data\jobs\<任务ID>\
 1. 打开右上角设置 填写代理 例如 `http://127.0.0.1:7890` 或 `socks5://127.0.0.1:1080` 保存后重试
 2. 仍失败时 用浏览器扩展（例如 *Get cookies.txt LOCALLY*）导出 Netscape 格式的 `cookies.txt` 在设置里导入后重试
 3. `cookies.txt` 相当于登录凭证 只保存在本机 `data\` 不要发给别人；不用时可在设置里一键移除
+
+v1.0.4 起 YouTube 返回 `Sign in to confirm you're not a bot` 时 软件会先自动尝试 `android_vr` `ios` `web_creator` 等备用播放客户端；备用客户端返回的格式会沿用（视频 音频和字幕都复用同一客户端） 如果 YouTube 强制要求登录 所有免登录客户端都会被拒绝 此时不是解析故障：需要导入已登录 YouTube 的 `cookies.txt`（含 `youtube.com`） 或在设置里更换可用的代理节点 / 网络出口
 
 ## 截图
 
@@ -133,6 +137,10 @@ data\jobs\<任务ID>\
 豆包生图预览：
 
 ![豆包生图预览](docs/screenshots/doubao.png)
+
+视频封面结果：
+
+![视频封面结果](docs/screenshots/cover.png)
 
 ## 项目结构
 
@@ -183,16 +191,40 @@ linkpick\
 ## 开发与测试
 
 ```bat
-:: 从源码运行时的单元测试（34 项；便携包可用 runtime\python.exe 代替 python）
+:: 从源码运行时的单元测试（42 项；便携包可用 runtime\python.exe 代替 python）
 python -m unittest discover -s tests -v
 
 :: 用独立数据目录启动开发实例
 python run.py --no-open --port 17890 --data data-dev
 ```
 
-本机实测（2026-12-27）：单元测试 34 项通过；API 端到端实测抖音视频 / 图集 / 短链 B 站视频 / 音频 / opus 小红书视频 豆包单图 / 五图分享 X 视频 / 动图 / 图片帖 YouTube 视频与文案 Instagram Reel 以及设置 Cookie 导入移除 Range 下载 ZIP 取消与重试；并用无头 Edge 对桌面端与移动端界面做了交互回归与截图检查（0 控制台错误）
+本机实测（2026-12-27）：单元测试 42 项通过；API 端到端实测抖音视频 / 图集 / 短链 B 站视频 / 音频 / opus 小红书视频 豆包单图 / 五图分享 X 视频 / 动图 / 图片帖 YouTube 视频与文案 Instagram Reel 以及设置 Cookie 导入移除 Range 下载 ZIP 取消与重试；并用无头 Edge 对桌面端与移动端界面做了交互回归与截图检查（0 控制台错误） 六个视频平台（抖音 / B站 / X / 小红书 / Instagram / YouTube）的“视频 + 自动封面”组合均实测成功 v1.0.4 另实测：普通 YouTube 视频正常；链接 `youtu.be/AcTym3OESBI` 在当前代理出口被 YouTube 强制要求登录（当前 yt-dlp 最新版 2026.12.12 全部 15 个免登录客户端和无登录 Edge 均被拒绝） 备用客户端回退不会绕过登录要求
 
 ## 更新记录
+
+### v1.0.4（2026-12-27）
+
+- 修复 YouTube 人机验证场景的解析韧性：当 yt-dlp 默认客户端返回 `Sign in to confirm you're not a bot` 时 自动依次尝试 `android_vr` `ios` `web_creator` 备用播放客户端；只接受包含真实音视频格式的结果 拒绝只有 storyboard 预览图的伪成功
+- 记录实际成功的备用客户端（内部字段 `_ytdlp_client`） 下载视频 提取音频和下载字幕时复用同一客户端 避免“解析成功但下载时又触发验证”
+- 改进 YouTube 验证错误提示：明确说明视频公开但当前网络出口被 YouTube 限制 软件已尝试多个客户端；仍失败需导入已登录 YouTube 的 `cookies.txt` 或更换代理节点/网络
+- 新增 4 项测试（备用客户端回退 storyboard 拒绝 非 YouTube / 非验证错误不触发回退 错误提示） 共 42 项单元测试全部通过 普通 YouTube 视频实测正常；目标视频 `AcTym3OESBI` 在本机当前网络出口被 YouTube 强制登录 属于平台限制 软件会给出明确指引而不是误报链接失效
+
+### v1.0.3（2026-12-27）
+
+- 新增「视频封面」提取：勾选视频时自动附带封面步骤 输出 `cover\video_cover.jpg / .webp / .png` 结果卡片新增封面预览与「下载封面」按钮 ZIP 增加「封面」目录
+- 各平台封面来源：
+  - 抖音：`video.origin_cover` / `video.cover` / `video.big_thumbs` / `dynamic_cover`；
+  - 小红书：视频笔记封面（`imageList` 第一张）与 `video.image` / `video.cover`；
+  - yt-dlp 平台（B站 YouTube X Instagram 微博 TikTok 等）：`thumbnail` + `thumbnails` 优先高分辨率；
+  - BugPk 兜底与通用页面：`cover` / `thumbnail` / `og:image` 字段
+- 封面下载支持多候选自动回退 图片 magic/Content-Type 校验；封面失败只影响封面步骤 不丢失视频等已完成内容
+- 新增 4 项封面相关测试 共 38 项单元测试 实测六个平台全流程：
+  - 抖音：540×720 WebP 封面（22 KB）
+  - B站：2560×1440 JPG 封面（366 KB）
+  - X：1200×675 JPG 封面（57 KB）
+  - 小红书：640×1138 JPG 封面（101 KB）
+  - Instagram：720×1280 JPG 封面（165 KB）
+  - YouTube：1280×720 WebP 封面（28 KB）
 
 ### v1.0.2（2026-12-27）
 

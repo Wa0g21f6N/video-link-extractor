@@ -1,6 +1,36 @@
 # 平台解析路线与验证记录
 
-最后更新：2026-12-27（v1.0.2 新增豆包生图）。验证环境为中国大陆网络下的 Windows 11 x64；YouTube / X / Instagram 的可达性会随网络环境波动。
+最后更新：2026-12-27（v1.0.4 新增 YouTube 人机验证备用客户端回退）。验证环境为中国大陆网络下的 Windows 11 x64；YouTube / X / Instagram 的可达性会随网络环境波动。
+
+## YouTube 人机验证与客户端回退（v1.0.4）
+
+- 默认 yt-dlp 客户端遇到 `Sign in to confirm you're not a bot`（日志命中人机验证关键词）时，`_probe_ytdlp_raw()` 仅对 YouTube 链接依次尝试 `android_vr`、`ios`、`web_creator` 备用客户端；每个回退调用加 `--ignore-no-formats-error` 以便拿到结构化响应，再用 `_ytdlp_info_has_media()` 确认返回了真实音视频而非只有 storyboard 缩略图（`mhtml` / `vcodec=none`），否则拒绝该结果并保留原始验证错误。
+- 备用客户端成功时，记录 `_ytdlp_client`（内部字段，不公开），下载视频 / 音频 / 字幕复用同一客户端（`_ytdlp_probe_extra()`）。
+- 全部客户端都被 YouTube 要求登录时，`classify_engine_error()` 返回 VERIFY 专属提示：视频本身可能仍然公开，但当前网络出口被限制；需导入含 `youtube.com` 的已登录 `cookies.txt` 或更换代理节点/网络。此回退不会绕过登录验证。
+- 实测（2026-12-27）：`dQw4w9WgXcQ` 正常；`AcTym3OESBI`（Tokyo, Japan | 8K HDR10）在本机代理出口下当前 bundled yt-dlp、最新 PyPI 2026.12.12（含 yt-dlp-ejs + Node）、15 个免登录客户端、全新无登录 Edge 均返回登录/机器人验证。无 cookies 时无法提取该视频，需用户登录态或另一出口。最新版无 JS 运行时默认只返回 visionos 低清格式，因此本版继续使用随包 yt-dlp 2026.08.19 并做客户端回退，不盲目替换引擎。
+
+## 视频封面（v1.0.3）
+
+- 触发规则：任务勾选「视频」且探测到视频封面时，服务端自动在步骤中加入「封面」（顺序：视频 → 封面 → 图片 → 音频 → 文案）；纯图片 / 图文作品不生成封面步骤。也可通过 API 单独请求 `types:["cover"]`（仅当 `capabilities.cover=true`）。
+- 探测字段：
+  - `_cover_candidates`：按优先级排列的封面候选 URL；`_cover_remote` 为首选 URL；公开 probe 中暴露 `has_cover` 和 `capabilities.cover`；
+  - 抖音（`_probe_douyin`）：`video.origin_cover` → `video.cover` → `video.big_thumbs` → `video.dynamic_cover` → `video.thumb` 的 `url_list`；
+  - 小红书（`_probe_xhs`）：视频笔记 `imageList` 第一张（`urlDefault/url/urlPre/infoList`）→ `video.image` → `video.cover`（过滤视频流地址）；
+  - yt-dlp（`_build_from_ytdlp`，覆盖 B站 / YouTube / X / Instagram / 微博 / TikTok 等）：`thumbnail` + `thumbnails`（按 preference 与面积从高到低）；
+  - BugPk 兜底（`_probe_bugpk`）：`cover/pic/thumbnail/cover_url` 或首张图片；通用页面（`_probe_meta`）：`og:image/twitter:image`；
+  - 旧缓存 probe 若无 `_cover_candidates`，回退使用 `_cover_remote`；`server._validate_options()` 也会对旧 probe 的 `_cover_remote` 自动补加封面步骤。
+- 下载实现：`extract.download_cover()` 复用 `ctx.download()`（支持 Cookie、代理、进度、取消），按候选顺序最多尝试 8 个 URL，保存为 `cover/video_cover.<ext>`，扩展名由 Content-Type / URL / magic 推断；抖音使用移动 UA + douyin Referer，小红书使用桌面 UA + xiaohongshu Referer，其他使用平台 Referer。
+- 结果：`add_result("cover", ...)`，ZIP 写入 `封面/video_cover.*`；前端在视频下方显示「视频封面」卡片，支持灯箱（与图片共用画廊）和「下载封面」按钮；封面失败仅该步骤失败并汇总到任务错误，视频等结果保留（状态 partial）。
+- 实测（2026-12-27，六平台「视频 + 自动封面」全流程）：
+  | 平台 | 封面格式 | 像素 | 大小 |
+  | --- | --- | --- | --- |
+  | 抖音 | WebP | 540×720 | 22,310 B |
+  | B站 BV14uCWzqEe4 | JPG | 2560×1440 | 365,740 B |
+  | X NASA | JPG | 1200×675 | 56,813 B |
+  | 小红书（xhslink 视频） | JPG | 640×1138 | 101,437 B |
+  | Instagram Reel | JPG | 720×1280 | 165,056 B |
+  | YouTube Rick Astley | WebP | 1280×720 | 28,620 B |
+- 说明：封面质量取决于源站公开的 `thumbnail/cover` 字段；本功能保存源站封面图，不是从视频任意帧重新截图，也不去除封面上的平台标识 / 文字。
 
 ## 视频编码兼容性（v1.0.1）
 

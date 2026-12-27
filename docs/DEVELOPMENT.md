@@ -44,6 +44,7 @@ tests\          test_core.py（unittest）
 | 步骤 | 实现 |
 | --- | --- |
 | 视频 | 抖音 / 小红书 / 接口类走 `download_douyin_video` / `download_xhs_video` / `_direct_video`；其他走 `download_video_ytdlp`。yt-dlp 选择器用 `_video_format_selector()` 优先 H.264/AAC MP4；下载后统一 ffprobe 校验，并由 `ensure_h264_compatible()` 对非 H.264 结果自动转码；记录真实宽高、时长、编码 |
+| 封面 | 选择视频且 probe 有封面时自动加入；`extract.download_cover()` 按 `_cover_candidates` 顺序下载封面原图（最多 8 个候选，校验 magic/Content-Type），输出 `cover/video_cover.*`，`add_result("cover")`；失败不影响视频等其它结果 |
 | 图片 | 抖音 / 小红书 / 豆包走各自 SSR 解析出的图片 URL 列表（`download_images_direct`）；X / Instagram / 微博 / TikTok / B站 opus 走 `gallery-dl -D photos -f "{num:03d}_{filename}.{extension}" --filter "extension.lower() in (...)"`；页面 meta 图走直链 |
 | 音频 | 若视频步骤成功，先 `ffmpeg -vn -map 0:a:0` 分离；失败或只取音频时，接口类重新下载视频再分离，yt-dlp 类走 `-x --audio-format mp3|m4a --audio-quality 0` |
 | 文案 | `write_caption()` 写带 BOM 的 UTF-8 `文案.txt`；若 probe 声明存在字幕，执行 `yt-dlp --skip-download --write-subs --write-auto-subs --sub-langs ... --convert-subs srt`，失败只记日志并跳过 |
@@ -117,7 +118,7 @@ runtime\python.exe -m unittest discover -s tests -v
 
 ## 打包发布
 
-发布包（`LinkPick-v1.0.2-portable.zip`）包含：
+发布包（`LinkPick-v1.0.4-portable.zip`）包含：
 
 - `app\`、`web\`、`tests\`、`docs\`（含截图）、`bin\yt-dlp.exe`、`vendor\`、`runtime\`、`licenses\`、启动脚本与安装脚本；
 - 不包含 `data\`（运行后自动创建）、`_scratch\`、`__pycache__`、`.pyc`；
@@ -131,6 +132,30 @@ runtime\python.exe -m unittest discover -s tests -v
 - `cookies.txt` 明文保存在 `data\` 是本地工具的有意取舍；界面提示其敏感性，并支持随时移除。
 - 直接下载器会校验媒体类型与 ffprobe 结构；图片下载后检查大小与 magic/Content-Type，避免把跳转错误页当成图片保存。
 - 若以后开放局域网访问，需要增加认证、CSRF 防护，并对 `/api/image` 与 `file://` / 内网地址做更强的 SSRF 限制。
+
+## v1.0.4 YouTube 人机验证回退
+
+- `extract._probe_ytdlp_raw()`：首次 `yt-dlp -J` 失败后，仅当链接是 YouTube（`youtube.com` / `youtu.be` / `youtube-nocookie.com`）且错误文本命中 `sign in to confirm` / `not a bot` / `captcha` 等验证关键词时，依次用 `--ignore-no-formats-error --extractor-args youtube:player_client=<client>` 重试备用客户端 `YOUTUBE_FALLBACK_CLIENTS = ("android_vr", "ios", "web_creator")`。
+- `_ytdlp_info_has_media()` 检查返回的 `formats`：必须含真实音视频（非 `none` 的 `vcodec` / `acodec`、`video_ext` / `audio_ext`，或无 codec 元数据时的音视频扩展名）；只有 storyboard（`mhtml`）的响应会被拒绝，不会误当解析成功。
+- 成功时把使用的客户端写入内部字段 `info["_ytdlp_client"]`，`_build_from_ytdlp()` 将其复制到 probe；该字段被 `build_public_probe()` 的 `_` 前缀规则过滤，不会暴露给前端。
+- `_ytdlp_probe_extra(probe)` 仅对 `platform=="youtube"` 且 `_ytdlp_client` 合法的 probe 返回 `["--extractor-args", "youtube:player_client=<client>"]`；`download_video_ytdlp()`、`download_audio_ytdlp()`、`download_subtitles()` 在 URL 前追加这组参数，保持解析与下载使用同一客户端。
+- `classify_engine_error()` 的 VERIFY 分支对 YouTube 使用专属文案与提示：说明视频可能仍然公开，但当前网络出口被要求登录确认；软件已尝试备用客户端；仍失败需导入已登录 YouTube 的 `cookies.txt` 或切换代理节点/网络。
+- 测试：`ErrorClassificationTests.test_youtube_verify_hint_mentions_login_and_proxy`、`YoutubeFallbackTests` 三项（备用客户端回退、storyboard 拒绝、非 YouTube / 非验证错误不触发回退）；共 42 项通过。
+- 实测（2026-12-27）：普通视频 `dQw4w9WgXcQ` 仍正常；目标 `AcTym3OESBI` 在当前网络出口被 YouTube 强制登录，当前 bundled yt-dlp、最新版 2026.12.12（含 JS/ejs）、全部 15 个免登录客户端、全新无登录 Edge 均被拒绝；因此该视频需要 cookies 或不同代理出口，不能靠客户端回退绕过登录要求。
+
+## v1.0.3 视频封面
+
+- `_finalize_probe()` 统一收集每个平台 probe 的 `_cover_candidates`（来自各 probe 的封面字段，回退 `_cover_remote`），计算 `has_cover = has_video && bool(candidates)`，并写入公开字段 `has_cover` 与 `capabilities.cover`；`build_public_probe()` 自动去掉内部候选列表。
+- 各 probe 的候选来源：
+  - `_build_from_ytdlp()`：`thumbnail` 优先，再合并 `eff/raw_info.thumbnails` 中所有 URL（按 `preference` 和宽高面积降序去重）；
+  - `_probe_douyin()`：`origin_cover` → `cover` → `big_thumbs` → `dynamic_cover` → `thumb`，不再把视频播放地址误当封面；
+  - `_probe_xhs()`：视频笔记封面 `image_urls[0]` + `video.image` + `video.cover`，并过滤 mp4/m3u8 流；
+  - `_probe_bugpk()`：`cover/pic/thumbnail/cover_url`（字符串或数组）→ 首张图；`_probe_meta()`：`og:image/twitter:image`。
+- `server._validate_options()`：允许客户端选择 `cover`；只要选择了 `video` 且 probe 存在封面（`caps.cover` 或旧 probe 的 `_cover_remote`），自动把 `cover` 插入 `types` 的视频之后；纯图片/豆包分享不会加封面步骤。`_handle_retry()` 对 `doubao-ssr` 也重新读取 probe。
+- `runner.py`：`STEP_ORDER = ["video","cover","photos","audio","caption"]`，`BASE_WEIGHTS` 增加 `cover: 7`；封面分支在视频之后运行。封面失败时 `first_error` 汇总为 partial，已完成的结果保留。
+- 前端 `web/app.js`：`TYPE_META`/`TYPE_ORDER`/`CATEGORY_ORDER` 增加 `cover`；视频类型卡显示「含封面」，选项下方提示「会同时保存视频封面原图」，汇总显示「视频、封面」；结果区在视频下方渲染封面卡片（覆盖封面与图片的灯箱画廊）并提供「下载封面」。`web/app.css` 新增 `.cover-box` 等样式，移动端自动换行。
+- 测试：`test_cover_candidate_helpers`、`test_ytdlp_thumbnail_candidates`、`test_video_without_thumbnail_has_no_cover`、`test_cover_auto_added_only_with_video`；同时把豆包 capability 断言更新为含 `cover: False`。总计 38 项。
+- 实测：六平台全流程（抖音 / B站 / X / 小红书 / Instagram / YouTube）均获得合法封面（JPG/WebP，详见 PLATFORMS.md）；封面失败/无封面场景由单元测试覆盖。
 
 ## v1.0.2 豆包生图支持
 

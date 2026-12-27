@@ -13,7 +13,7 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-VERSION = "1.0.2"
+VERSION = "1.0.4"
 OUT = ROOT / "dist" / f"LinkPick-v{VERSION}-portable.zip"
 
 INCLUDE_DIRS = ["app", "bin", "docs", "licenses", "runtime", "tests", "vendor", "web"]

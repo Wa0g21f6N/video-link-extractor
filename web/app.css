@@ -2390,6 +2390,99 @@ h2 {
   height: 14px;
 }
 
+.cover-box {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px;
+  border: var(--border);
+  border-radius: 14px;
+  background: #f7f2e8;
+}
+
+.cover-thumb {
+  position: relative;
+  display: block;
+  width: 132px;
+  height: 82px;
+  flex: none;
+  overflow: hidden;
+  padding: 0;
+  border: 1.4px solid var(--ink);
+  border-radius: 10px;
+  background: #e7e0d2;
+  transition: transform 0.18s, box-shadow 0.18s;
+}
+
+.cover-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.cover-thumb:hover {
+  transform: translate(-2px, -2px);
+  box-shadow: 3px 3px 0 var(--ink);
+}
+
+.cover-thumb .pt-zoom {
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 1.2px solid var(--ink);
+  border-radius: 50%;
+  background: var(--card);
+  color: var(--ink);
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.cover-thumb:hover .pt-zoom {
+  opacity: 1;
+}
+
+.cover-thumb .pt-zoom .ico {
+  width: 13px;
+  height: 13px;
+}
+
+.cover-mid {
+  flex: 1;
+  min-width: 0;
+}
+
+.cover-name {
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cover-meta {
+  margin-top: 4px;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+@media (max-width: 640px) {
+  .cover-box {
+    flex-wrap: wrap;
+  }
+  .cover-mid {
+    min-width: 130px;
+  }
+  .cover-box > .btn {
+    margin-left: 144px;
+  }
+}
+
 .caption-box {
   overflow: hidden;
   border: 1.4px solid var(--ink);
