@@ -1,6 +1,6 @@
 # 平台解析路线与验证记录
 
-最后更新：2026-12-27。验证环境为中国大陆网络下的 Windows 11 x64；YouTube / X / Instagram 的可达性会随网络环境波动。
+最后更新：2026-12-27（v1.0.2 新增豆包生图）。验证环境为中国大陆网络下的 Windows 11 x64；YouTube / X / Instagram 的可达性会随网络环境波动。
 
 ## 视频编码兼容性（v1.0.1）
 
@@ -18,6 +18,7 @@
   └─ extract_urls() 找出第一条 URL → detect_platform()
        ├─ 抖音       → 公开分享页 _ROUTER_DATA → 公开直链
        ├─ 小红书     → 公开笔记页 __INITIAL_STATE__ → 公开直链
+       ├─ 豆包       → 公开分享页 shareInfo（data-fn-args）→ creation_block 生图原图
        ├─ 微信视频号 → api.bugpk.com 兜底接口
        ├─ B站 opus   → gallery-dl 图文优先；失败再 yt-dlp / 页面信息
        └─ 其他       → yt-dlp 探测（视频 / 音频 / 字幕）
@@ -60,6 +61,26 @@
 - 时间戳若为 13 位毫秒值会归一化为秒；作者只展示 `redId`（若有），不把内部 userId 当昵称。
 - 实测：`http://xhslink.com/o/D7onVEXLsD` → 640×1138、304.8 秒、28.76 MB 视频 + 6.98 MB MP3 + 文案；gallery 不参与小红书。
 - 需要登录或 token 过期时会返回 `NEED_LOGIN` / `UNAVAILABLE` 并提示重新复制分享链接或导入 `xiaohongshu.com` Cookie。解析使用的是公开笔记页，不调用私有签名接口。
+
+### 豆包（doubao.com）
+
+- 仅支持公开分享的对话链接：`https://www.doubao.com/thread/<id>`（含带 `share_token` 查询参数的变体）。
+- 页面结构：首次匿名请求只返回空 SSR 壳，并 `Set-Cookie: ttwid=…`；带同一个 `ttwid` 再次请求，`<script data-fn-name="r" data-script-src="modern-run-router-data-fn" data-fn-args='…'>` 属性中才会出现完整的 `shareInfo`：
+  - `data.share_info`：`share_name`（标题）、`share_time`（毫秒时间戳）、`user.nick_name`（分享者）、`bot.name`（豆包）
+  - `data.message_snapshot.message_list` / `thread_message_list`：消息列表，消息的 `content_block`（或 JSON 字符串 `content`）中 `block_type=2074` 的 `creation_block.creations[]` 即生成结果
+  - 每张生成图 `image` 字段包含 `image_ori_raw`（无水印 raw 原图）、`image_ori`（带「豆包 AI 生成」水印）、`image_preview`、`image_thumb` 等，`image.gen_params.prompt` 为生成提示词
+- 实现要点（`extract.py`）：
+  - `_extract_doubao_share_payload()` 扫描脚本属性并解析 HTML 实体转义的 `data-fn-args`，也回退检查 `_ROUTER_DATA`；
+  - `_probe_doubao()` 使用**临时 `requests.Session()`**（保留 `ttwid`）最多请求 5 次，每次 0.65 s 间隔；共享的 httpkit Session 每次清 Cookie，会导致始终拿不到 shareInfo，因此豆包不能直接走 `fetch_html()`；
+  - 支持同时保留用户 `cookies.txt` 中匹配 doubao.com 的 Cookie 与临时 Session 的 `ttwid`；
+  - `_doubao_collect_images_and_text()` 递归遍历 `message_list` / `thread_message_list`，兼容 `content` 为 JSON 字符串或字典两种结构，按 `image.key` 去重并按出现顺序保留图片；
+  - 每个图片的候选直链顺序：`image_ori_raw` → `image_ori` → `image_preview_resize` → `image_thumb_ori` → `image_thumb`（只使用 `.url` 原格式，不选 `.heic` 变体）；下载后由 `download_images_direct()` 校验 PNG/JPEG 等 magic 与 Content-Type；
+  - 预览封面优先用 `image_thumb`（小图），正式下载用 `image_ori_raw`；文案取提示词，若没有提示词则用对话文字。
+- 实测（2026-12-27）：
+  - `https://www.doubao.com/thread/x8GRRwoq1dGlkJIov` → 1 张 `doubao_01.png`，5,583,970 字节，2048×2048 PNG（`image_ori_raw`，无「豆包 AI 生成」水印）；文案 547 字节，含完整提示词；ZIP 5,584,679 字节；
+  - `https://www.doubao.com/thread/xQS14V3avgSHhYMUx` → 标题「水泥修补料主图设计」，5 张 PNG 全部成功（5.36–5.92 MB/张），ZIP 约 27.5 MB；
+  - 仅含用户上传图片/纯文字分享（如 `a1550309b876a`）会返回 `NO_MEDIA` 提示，不会把参考图当作生成图。
+- 不在支持范围：豆包生成的视频、纯文字对话、只由用户上传的参考图、需要登录的私有对话。
 
 ### YouTube（youtube.com / youtu.be）
 

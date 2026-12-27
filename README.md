@@ -1,10 +1,10 @@
 # 拾取 LinkPick
 
-**一个链接 全部提取** 本地运行的社媒内容提取台：粘贴分享链接或整段分享文案 一次提取视频 图片 文案与音频 支持抖音 B站 YouTube X Instagram 小红书等平台
+**一个链接 全部提取** 本地运行的社媒内容提取台：粘贴分享链接或整段分享文案 一次提取视频 图片 文案与音频 支持抖音 B站 YouTube X Instagram 小红书 豆包等平台
 
 不需要注册账号 不需要云端服务 提取结果直接保存在你的电脑里 界面是一个本地 Web 应用（`http://127.0.0.1:17890`） 全部提取能力来自本机安装的开源引擎
 
-> **下载即用（普通用户）**：请前往本仓库的 **Releases** 页面 下载 `LinkPick-v1.0.1-portable.zip`（约 30.5 MB） 解压后双击 `启动拾取.bat` 本仓库的源码不包含便携 Python 运行时 yt-dlp 可执行文件与 gallery-dl 依赖；直接克隆源码开发请按下方「从源码运行」自行安装依赖
+> **下载即用（普通用户）**：请前往本仓库的 **Releases** 页面 下载 `LinkPick-v1.0.2-portable.zip`（约 30.8 MB） 解压后双击 `启动拾取.bat` 本仓库的源码不包含便携 Python 运行时 yt-dlp 可执行文件与 gallery-dl 依赖；直接克隆源码开发请按下方「从源码运行」自行安装依赖
 
 ![拾取 LinkPick 首页](docs/screenshots/home.png)
 
@@ -13,7 +13,7 @@
 | 内容 | 说明 |
 | --- | --- |
 | 视频 | 支持清晰度上限选择（最佳 / 1080P / 720P / 480P / 360P 以源站实际提供的档位为准）；默认优先 **H.264（AVC）+ AAC** 的 MP4 Windows 播放器 / 剪辑软件兼容性最好；如果源站只有 AV1 / HEVC / VP9 会自动转码为 H.264 MP4 |
-| 图片 | 图文笔记 图集 多图帖原图；支持批量预览 灯箱放大 逐张下载和一键 ZIP |
+| 图片 | 图文笔记 图集 多图帖原图 豆包生图原图（优先 `image_ori_raw` 无水印原图 实测 2048×2048 PNG）；支持批量预览 灯箱放大 逐张下载和一键 ZIP |
 | 文案 | 自动生成 UTF-8 `文案.txt`：标题 作者 平台 原链接 发布时间 作品简介 话题标签 互动数据；有平台字幕时一并下载 SRT |
 | 音频 | 独立提取 MP3（192 kbps）或 M4A（AAC 192 kbps）；同时勾选视频和音频时直接从已下载视频中分离 不重复下载 |
 | 任务 | 后台队列 实时进度 取消 失败重试 历史记录 打开文件夹 单文件下载 打包 ZIP 断点记录保留 |
@@ -25,7 +25,7 @@
 
 ### 直接使用（Windows 便携包 推荐）
 
-以下步骤适用于从 Releases 下载的 `LinkPick-v1.0.1-portable.zip`（或解压后的便携目录）
+以下步骤适用于从 Releases 下载的 `LinkPick-v1.0.2-portable.zip`（或解压后的便携目录）
 
 1. 双击 **`启动拾取.bat`**
 2. 浏览器自动打开 <http://127.0.0.1:17890>（没弹出就手动打开这个地址）
@@ -94,6 +94,7 @@ data\jobs\<任务ID>\
 | 抖音 | ✅ | ✅ 图集 | ✅ | ✅ | 公开分享页 SSR + 公开播放直链 | 实测短链与直链视频 7 秒短视频全流程 图文笔记 1 张 WebP；无需 Cookie |
 | 哔哩哔哩 | ✅ | ✅ opus 图文 | ✅ | ✅ | yt-dlp + gallery-dl + FFmpeg | 实测 417 秒视频 360P 独立 MP3 M4A 图文动态；普通视频不提供图片 |
 | 小红书 | ✅ | ✅ 图文（同一套 SSR 解析） | ✅ | ✅ | 公开笔记页 SSR + 直链 | 实测短链视频 304.8 秒 / 640×1138 完整取回视频 + MP3 + 文案；链接需带最新 `xsec_token` 登录墙内容需 Cookie |
+| 豆包 | — | ✅ 生图原图 | ✅ 提示词 / 对话文案 | — | 公开分享页 SSR（`data-fn-args` 中的 `shareInfo`） | 实测链接 `x8GRRwoq1dGlkJIov`：1 张 2048×2048 PNG 无水印原图 + 提示词文案；另实测 5 图生图分享 全部成功 |
 | YouTube | ✅ | — | ✅ | ✅ | yt-dlp + FFmpeg | 实测 360P 视频与文案；字幕请求当时被平台 429 限流 任务自动跳过字幕并保留文案；部分视频触发人机验证 需配置代理或 `cookies.txt` |
 | X / Twitter | ✅ | ✅ 图片帖 | ✅ | ✅ 有音轨时 | yt-dlp（视频）+ gallery-dl（图片） | 实测 NASA 视频（含 MP3） 动图 单图帖；图文作品需要 galleries 引擎可用 |
 | Instagram | ✅ Reels / 视频 | ⚠️ 通常需 Cookie | ✅ | ✅ | yt-dlp + gallery-dl | 实测公开 Reel 视频；公开图片帖与轮播图通常需要登录态 `cookies.txt` |
@@ -108,6 +109,7 @@ data\jobs\<任务ID>\
 - 视频编码优先 H.264：解析菜单里的最高档位按 H.264 可达的最高分辨率展示；如果站点完全没有 H.264（只有 AV1 / HEVC / VP9） 会保留下载档位并在下载后自动转码为 H.264 MP4 任务步骤会标注「已转 H.264」
 - 对于图文与视频混合帖（例如 X） 默认同时勾选图片和视频；纯视频帖的「图片」步骤会自动跳过 不算失败
 - 一个链接只处理一条作品；合集 / 多 P 链接默认只处理第一项 并在预览里提示 需要整个列表时可自行修改源码或后续扩展
+- 豆包平台目前提取**公开分享对话中由豆包生成的图片**（`creation_block` / `image_ori_raw` 等字段） 自动下载无水印原图；纯文字对话 只有用户自己上传的参考图 以及豆包生成的视频不在本版本支持范围
 - 不尝试绕过 DRM 付费墙或私密内容；不承诺去除平台水印；不内置任何账号或 Cookie
 
 ### 关于 YouTube / X / Instagram 的网络
@@ -127,6 +129,10 @@ data\jobs\<任务ID>\
 | 设置与引擎状态 | 移动端 |
 | --- | --- |
 | ![设置](docs/screenshots/settings.png) | ![移动端](docs/screenshots/mobile.png) |
+
+豆包生图预览：
+
+![豆包生图预览](docs/screenshots/doubao.png)
 
 ## 项目结构
 
@@ -177,16 +183,26 @@ linkpick\
 ## 开发与测试
 
 ```bat
-:: 从源码运行时的单元测试（便携包可用 runtime\python.exe 代替 python）
+:: 从源码运行时的单元测试（34 项；便携包可用 runtime\python.exe 代替 python）
 python -m unittest discover -s tests -v
 
 :: 用独立数据目录启动开发实例
 python run.py --no-open --port 17890 --data data-dev
 ```
 
-本机实测（2026-12-27）：单元测试 31 项通过；API 端到端实测抖音视频 / 图集 / 短链 B 站视频 / 音频 / opus 小红书视频 X 视频 / 动图 / 图片帖 YouTube 视频与文案 Instagram Reel 以及设置 Cookie 导入移除 Range 下载 ZIP 取消与重试；并用无头 Edge 对桌面端与移动端界面做了交互回归与截图检查（0 控制台错误）
+本机实测（2026-12-27）：单元测试 34 项通过；API 端到端实测抖音视频 / 图集 / 短链 B 站视频 / 音频 / opus 小红书视频 豆包单图 / 五图分享 X 视频 / 动图 / 图片帖 YouTube 视频与文案 Instagram Reel 以及设置 Cookie 导入移除 Range 下载 ZIP 取消与重试；并用无头 Edge 对桌面端与移动端界面做了交互回归与截图检查（0 控制台错误）
 
 ## 更新记录
+
+### v1.0.2（2026-12-27）
+
+- 新增 **豆包** 平台：粘贴公开分享链接（`https://www.doubao.com/thread/…`） 自动提取对话中由豆包生成的图片 提示词文案与 ZIP
+  - 从 SSR `<script data-fn-args>` 的 `shareInfo` 读取 `message_snapshot` 解析 `creation_block.creations`；
+  - 图片地址优先 `image_ori_raw` 无水印原图 依次回退 `image_ori` / `image_preview` / `image_thumb` 支持一次提取多张生成图；
+  - 兼容豆包首次匿名访问只返回空壳 需要带回 `ttwid` Cookie 重试才会下发分享数据的行为；探测时使用临时 Session 自动完成这一步；
+  - 文案.txt 自动包含标题 作者 分享时间与完整生图提示词
+- 新增 3 项豆包解析单元测试 单元测试共 34 项
+- 真实测试：指定链接 `x8GRRwoq1dGlkJIov` 提取 1 张 2048×2048 PNG 原图（5,583,970 字节 无「豆包 AI 生成」水印）；另一条公开分享 `xQS14V3avgSHhYMUx` 一次提取 5 张 PNG 原图全部成功；桌面端界面解析 提取 灯箱与下载流程验证通过
 
 ### v1.0.1（2026-12-27）
 

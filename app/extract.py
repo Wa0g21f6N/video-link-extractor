@@ -12,6 +12,8 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import quote, unquote, urlparse
 
+import requests
+
 from . import config
 from .httpkit import (
     AppError,
@@ -1201,6 +1203,355 @@ def _probe_xhs(url: str, settings: dict) -> dict:
     return _finalize_probe(probe, "xiaohongshu")
 
 
+_DOUBAO_IMAGE_FIELDS = (
+    "image_ori_raw", "image_ori", "image_preview", "image_preview_resize",
+    "image_thumb_ori", "image_thumb",
+)
+
+
+def _find_doubao_share_payload(obj):
+    """Find Doubao's shareInfo payload (data.share_info + message_snapshot)."""
+    if isinstance(obj, dict):
+        data = obj.get("data")
+        if isinstance(data, dict):
+            si = data.get("share_info")
+            snap = data.get("message_snapshot")
+            if isinstance(si, dict) and si and isinstance(snap, dict):
+                return obj
+        for v in obj.values():
+            found = _find_doubao_share_payload(v)
+            if found is not None:
+                return found
+    elif isinstance(obj, list):
+        for v in obj:
+            found = _find_doubao_share_payload(v)
+            if found is not None:
+                return found
+    return None
+
+
+def _extract_doubao_share_payload(html_text: str):
+    """Extract shareInfo from the SSR script attributes or _ROUTER_DATA.
+
+    Doubao's Modern.js page embeds the share snapshot as an HTML-escaped JSON
+    array in a <script data-fn-name="r" data-fn-args='...'> attribute, while
+    window._ROUTER_DATA.loaderData only carries the empty shell on current pages.
+    """
+    for m in re.finditer(r"<script\b((?:\"[^\"]*\"|'[^']*'|[^'\">])*)>", html_text or "", re.S):
+        args_raw = ""
+        for am in re.finditer(r"""([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))""", m.group(1), re.S):
+            if am.group(1).lower() == "data-fn-args":
+                args_raw = html_lib.unescape(am.group(2) or am.group(3) or am.group(4) or "")
+                break
+        if not args_raw or "shareInfo" not in args_raw:
+            continue
+        try:
+            parsed = json.loads(args_raw)
+        except Exception:
+            continue
+        found = _find_doubao_share_payload(parsed)
+        if found is not None:
+            return found
+    rd = _json_after(html_text or "", "window._ROUTER_DATA")
+    if rd is not None:
+        return _find_doubao_share_payload(rd)
+    return None
+
+
+def _doubao_maybe_json(value):
+    if isinstance(value, str):
+        try:
+            return json.loads(value)
+        except Exception:
+            return value
+    return value
+
+
+def _doubao_collect_creations(obj, out: list[dict], depth: int = 0) -> None:
+    """Collect creation_block.creations (type 2074) from message blocks."""
+    if depth > 6:
+        return
+    if isinstance(obj, dict):
+        cb = obj.get("creation_block")
+        if isinstance(cb, dict):
+            creations = cb.get("creations")
+            if isinstance(creations, list):
+                for c in creations:
+                    if isinstance(c, dict):
+                        out.append(c)
+        for k, v in obj.items():
+            if k == "creation_block":
+                continue
+            if isinstance(v, (dict, list)):
+                _doubao_collect_creations(v, out, depth + 1)
+    elif isinstance(obj, list):
+        for v in obj:
+            if isinstance(v, (dict, list)):
+                _doubao_collect_creations(v, out, depth + 1)
+
+
+def _doubao_collect_texts(obj, out: list[str], depth: int = 0) -> None:
+    if depth > 6:
+        return
+    if isinstance(obj, dict):
+        tb = obj.get("text_block")
+        if isinstance(tb, dict):
+            t = tb.get("text")
+            if isinstance(t, str) and t.strip():
+                out.append(t.strip())
+        elif isinstance(obj.get("text"), str) and obj.get("text").strip():
+            out.append(obj["text"].strip())
+        for k, v in obj.items():
+            if k == "text_block":
+                continue
+            if isinstance(v, (dict, list)):
+                _doubao_collect_texts(v, out, depth + 1)
+    elif isinstance(obj, list):
+        for v in obj:
+            if isinstance(v, (dict, list)):
+                _doubao_collect_texts(v, out, depth + 1)
+
+
+def _doubao_collect_messages(snapshot, out: list[dict], depth: int = 0) -> None:
+    """Collect message-like objects from message_list / thread_message_list trees."""
+    if depth > 9:
+        return
+    if isinstance(snapshot, dict):
+        if (
+            snapshot.get("message_id") is not None
+            and ("content" in snapshot or "content_block" in snapshot)
+            and ("user_type" in snapshot or "message_type" in snapshot)
+        ):
+            out.append(snapshot)
+        for k, v in snapshot.items():
+            if k in ("content", "content_block", "ext"):
+                continue
+            if isinstance(v, (dict, list)):
+                _doubao_collect_messages(v, out, depth + 1)
+    elif isinstance(snapshot, list):
+        for v in snapshot:
+            if isinstance(v, (dict, list)):
+                _doubao_collect_messages(v, out, depth + 1)
+
+
+def _doubao_collect_images_and_text(payload: dict) -> tuple[list[dict], list[str], list[str]]:
+    """Return (generated images, creation prompts, fallback conversation text)."""
+    data = payload.get("data") or {}
+    snapshot = data.get("message_snapshot") or {}
+    messages: list[dict] = []
+    _doubao_collect_messages(snapshot, messages)
+    images: list[dict] = []
+    seen_keys: set[str] = set()
+    prompts: list[str] = []
+    user_texts: list[str] = []
+    assistant_texts: list[str] = []
+    for msg in messages:
+        blocks = msg.get("content_block")
+        if not isinstance(blocks, list) or not blocks:
+            blocks = _doubao_maybe_json(msg.get("content"))
+        if not isinstance(blocks, list):
+            continue
+        is_user = msg.get("user_type") == 1
+        text_bucket = user_texts if is_user else assistant_texts
+        for block in blocks:
+            if not isinstance(block, dict):
+                continue
+            content = _doubao_maybe_json(block.get("content"))
+            if content is None:
+                content = _doubao_maybe_json(block.get("content_v2"))
+            # Walk both the raw block and its decoded content: different SSR
+            # versions store creation_block as a dict or as a JSON string.
+            _doubao_collect_texts(content, text_bucket)
+            creations: list[dict] = []
+            _doubao_collect_creations(content, creations)
+            if not creations:
+                _doubao_collect_creations(block, creations)
+            for c in creations:
+                img = c.get("image")
+                if not isinstance(img, dict):
+                    continue
+                urls: list[str] = []
+                for field in _DOUBAO_IMAGE_FIELDS:
+                    node = img.get(field)
+                    node_url = node.get("url") if isinstance(node, dict) else (node if isinstance(node, str) else "")
+                    if isinstance(node_url, str):
+                        node_url = html_lib.unescape(node_url)
+                        if node_url.startswith(("http://", "https://")) and node_url not in urls:
+                            urls.append(node_url)
+                if not urls:
+                    continue
+                key = str(img.get("key") or c.get("id") or urls[0].split("?", 1)[0])
+                if key in seen_keys:
+                    continue
+                seen_keys.add(key)
+                gp = c.get("gen_params") if isinstance(c.get("gen_params"), dict) else img.get("gen_params")
+                prompt = clean_text(gp.get("prompt") or "") if isinstance(gp, dict) else ""
+                if prompt and prompt not in prompts:
+                    prompts.append(prompt)
+                node = img.get("image_ori_raw")
+                if not isinstance(node, dict):
+                    node = img.get("image_ori") if isinstance(img.get("image_ori"), dict) else (img.get("image_preview") if isinstance(img.get("image_preview"), dict) else {})
+                try:
+                    iw, ih = int(node.get("width") or 0), int(node.get("height") or 0)
+                except (TypeError, ValueError):
+                    iw = ih = 0
+                thumb = ""
+                for field in ("image_thumb", "image_thumb_ori", "image_preview"):
+                    tnode = img.get(field)
+                    if isinstance(tnode, dict) and isinstance(tnode.get("url"), str):
+                        thumb = html_lib.unescape(tnode["url"])
+                        break
+                images.append({
+                    "key": key, "urls": urls, "width": iw, "height": ih,
+                    "thumb": thumb, "prompt": prompt,
+                })
+    fallback_texts: list[str] = []
+    for t in user_texts + assistant_texts:
+        if t and t not in fallback_texts:
+            fallback_texts.append(t)
+    return images, prompts, fallback_texts
+
+
+def _build_doubao_probe(payload: dict, url: str, resolved_url: str = "") -> dict:
+    if not isinstance(payload, dict) or not isinstance(payload.get("data"), dict):
+        raise AppError("UNAVAILABLE", "没有读到这个豆包分享页的内容", hint="请重新从豆包分享对话后复制新的链接。")
+    data = payload["data"]
+    si = data.get("share_info") or {}
+    if not isinstance(si, dict):
+        si = {}
+    images, prompts, texts = _doubao_collect_images_and_text(payload)
+    if not images:
+        raise AppError(
+            "NO_MEDIA", "这个豆包分享里没有找到生成的图片",
+            hint="目前支持豆包对话中生成的图片；纯文字对话或只有用户上传的参考图暂不支持。",
+        )
+    share_name = clean_text(si.get("share_name") or "")
+    title_src = one_line(share_name or (prompts[0] if prompts else "") or "豆包 AI 生图", 90)
+    desc_parts = prompts[:4] if prompts else texts[:6]
+    desc = "\n\n".join(desc_parts)[:2000] if desc_parts else title_src
+    user = si.get("user") if isinstance(si.get("user"), dict) else {}
+    author_name = clean_text(user.get("nick_name") or "")
+    timestamp = 0.0
+    try:
+        raw_ts = float(si.get("share_time") or 0)
+        timestamp = raw_ts / 1000.0 if raw_ts > 10_000_000_000 else raw_ts
+    except (TypeError, ValueError):
+        timestamp = 0.0
+    first_thumb = images[0].get("thumb") or images[0]["urls"][0]
+    probe = {
+        "url": url,
+        "resolved_url": resolved_url or url,
+        "title": title_src,
+        "description": desc,
+        "author_name": author_name or "豆包用户",
+        "author_handle": "",
+        "cover_remote": first_thumb,
+        "_cover_remote": first_thumb,
+        "duration": 0,
+        "timestamp": timestamp,
+        "stats": {},
+        "tags": [],
+        "has_video": False,
+        "has_photos": True,
+        "has_audio": False,
+        "photo_supported": True,
+        "image_count": len(images),
+        "qualities": _qualities(0),
+        "has_subtitles": False,
+        "source": "doubao-ssr",
+        "warning": "",
+        "extractor": "Doubao share SSR",
+        "_ref": "https://www.doubao.com/",
+        "_media": {
+            "doubao": {
+                "images": [im["urls"] for im in images],
+                "keys": [im["key"] for im in images],
+                "width": images[0].get("width") or 0,
+                "height": images[0].get("height") or 0,
+                "prompts": prompts,
+            }
+        },
+    }
+    return _finalize_probe(probe, "doubao")
+
+
+def _probe_doubao(url: str, settings: dict) -> dict:
+    path = urlparse(url).path or ""
+    if not re.search(r"/thread/[A-Za-z0-9_-]+", path):
+        raise AppError(
+            "UNAVAILABLE", "这不像一条豆包分享链接",
+            hint="请在豆包对话里点「分享 → 复制链接」，使用包含 /thread/ 的公开链接。",
+        )
+    cp = config.cookies_path()
+    proxy = settings.get("proxy") or ""
+    user_cookie = config.cookie_header_for(url, cp) if cp else ""
+    # Doubao's SSR serves an empty shell on the first anonymous hit and only
+    # embeds shareInfo after the `ttwid` cookie from that response is sent back.
+    # Keep one temporary Session for this probe so ttwid survives the retries;
+    # the shared httpkit sessions intentionally clear cookies between requests.
+    sess = requests.Session()
+    headers = {
+        "User-Agent": UA_DESKTOP,
+        "Accept": "text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8",
+        "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.7",
+        "Referer": "https://www.doubao.com/",
+    }
+    resp_url = url
+    payload = None
+    last_exc: AppError | None = None
+    last_status = 0
+    try:
+        for attempt in range(5):
+            jar_pairs: list[str] = []
+            seen_names: set[str] = set()
+            for c in sess.cookies:
+                if c.name not in seen_names:
+                    seen_names.add(c.name)
+                    jar_pairs.append(f"{c.name}={c.value}")
+            h = dict(headers)
+            merged_cookie = "; ".join(x for x in (user_cookie, "; ".join(jar_pairs)) if x)
+            if merged_cookie:
+                h["Cookie"] = merged_cookie
+            try:
+                r = sess.get(
+                    url, headers=h, timeout=(min(10, 25), 25), allow_redirects=True,
+                    proxies=config.proxy_for_requests(proxy),
+                )
+            except requests.RequestException as exc:
+                last_exc = AppError(
+                    "NETWORK", "无法连接豆包，可能是网络受限或需要代理",
+                    hint="检查网络后重试；必要时在右上角「设置」里配置代理。",
+                    detail=str(exc),
+                )
+                break
+            resp_url = str(r.url)
+            last_status = r.status_code
+            text = r.content.decode("utf-8", "replace")
+            payload = _extract_doubao_share_payload(text)
+            if payload is not None:
+                break
+            # Empty SSR shell: retry once the Set-Cookie (ttwid) is in the jar.
+            time.sleep(0.65)
+    finally:
+        try:
+            sess.close()
+        except Exception:
+            pass
+    if payload is None:
+        if last_exc:
+            raise last_exc
+        if last_status and last_status >= 400:
+            raise AppError(
+                "UNAVAILABLE", f"豆包分享页返回了 HTTP {last_status}",
+                hint="请确认分享链接仍然有效；如果页面要求登录，请在设置里导入豆包站点的 cookies.txt 后再试。",
+            )
+        raise AppError(
+            "UNAVAILABLE", "没有读到这个豆包分享页的内容",
+            hint="请确认这是一条公开分享的豆包对话，在豆包中重新「分享 → 复制链接」后再试；页面失效或需要登录时无法读取。",
+        )
+    return _build_doubao_probe(payload, url, resp_url)
+
+
 def _probe_bugpk(url: str, platform: str, settings: dict) -> dict | None:
     q = quote(url, safe="")
     eps: list[str] = []
@@ -1377,6 +1728,8 @@ def probe_url(url: str, settings: dict) -> dict:
         return _probe_douyin(url, settings)
     if platform == "xiaohongshu":
         return _probe_xhs(url, settings)
+    if platform == "doubao":
+        return _probe_doubao(url, settings)
     if platform == "wechat_channels":
         p = _probe_bugpk(url, platform, settings)
         if p:

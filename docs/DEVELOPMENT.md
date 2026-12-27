@@ -44,7 +44,7 @@ tests\          test_core.py（unittest）
 | 步骤 | 实现 |
 | --- | --- |
 | 视频 | 抖音 / 小红书 / 接口类走 `download_douyin_video` / `download_xhs_video` / `_direct_video`；其他走 `download_video_ytdlp`。yt-dlp 选择器用 `_video_format_selector()` 优先 H.264/AAC MP4；下载后统一 ffprobe 校验，并由 `ensure_h264_compatible()` 对非 H.264 结果自动转码；记录真实宽高、时长、编码 |
-| 图片 | 抖音 / 小红书走各自 SSR 解析出的图片 URL 列表（`download_images_direct`）；X / Instagram / 微博 / TikTok / B站 opus 走 `gallery-dl -D photos -f "{num:03d}_{filename}.{extension}" --filter "extension.lower() in (...)"`；页面 meta 图走直链 |
+| 图片 | 抖音 / 小红书 / 豆包走各自 SSR 解析出的图片 URL 列表（`download_images_direct`）；X / Instagram / 微博 / TikTok / B站 opus 走 `gallery-dl -D photos -f "{num:03d}_{filename}.{extension}" --filter "extension.lower() in (...)"`；页面 meta 图走直链 |
 | 音频 | 若视频步骤成功，先 `ffmpeg -vn -map 0:a:0` 分离；失败或只取音频时，接口类重新下载视频再分离，yt-dlp 类走 `-x --audio-format mp3|m4a --audio-quality 0` |
 | 文案 | `write_caption()` 写带 BOM 的 UTF-8 `文案.txt`；若 probe 声明存在字幕，执行 `yt-dlp --skip-download --write-subs --write-auto-subs --sub-langs ... --convert-subs srt`，失败只记日志并跳过 |
 
@@ -75,8 +75,8 @@ API 不暴露绝对文件路径下载，只能通过任务内结果索引访问�
 
 `config.py` 中按以下顺序找可执行文件：
 
-- yt-dlp：`LINKPICK_YTDLP` → `bin\yt-dlp.exe` → PATH → `~/.local/bin/yt-dlp`
-- ffmpeg / ffprobe：`LINKPICK_FFMPEG` / `LINKPICK_FFPROBE` → `bin\` → PATH → 与已找到 ffmpeg 同目录
+- yt-dlp：`LINKPICK_YTDLP` → `bin\yt-dlp.exe` → PATH → `C:\zzml\app\yt-dlp\yt-dlp.exe` → `~/.local/bin/yt-dlp`
+- ffmpeg / ffprobe：`LINKPICK_FFMPEG` / `LINKPICK_FFPROBE` → `bin\` → PATH → `C:\zzml\app\yt-dlp\` → 与已找到 ffmpeg 同目录
 
 **子进程环境**：`config.CHILD_ENV` 把 `TEMP` / `TMP` 指向 `data\tmp`。这是实测发现的重要细节：复制到项目目录的 PyInstaller 打包版 yt-dlp 在部分 Windows 环境中无法使用用户的漫游 Temp 目录，会报 `Could not create temporary directory!`；改到项目自己的数据目录后稳定。
 
@@ -117,7 +117,7 @@ runtime\python.exe -m unittest discover -s tests -v
 
 ## 打包发布
 
-发布包（`LinkPick-v1.0.1-portable.zip`）包含：
+发布包（`LinkPick-v1.0.2-portable.zip`）包含：
 
 - `app\`、`web\`、`tests\`、`docs\`（含截图）、`bin\yt-dlp.exe`、`vendor\`、`runtime\`、`licenses\`、启动脚本与安装脚本；
 - 不包含 `data\`（运行后自动创建）、`_scratch\`、`__pycache__`、`.pyc`；
@@ -131,6 +131,19 @@ runtime\python.exe -m unittest discover -s tests -v
 - `cookies.txt` 明文保存在 `data\` 是本地工具的有意取舍；界面提示其敏感性，并支持随时移除。
 - 直接下载器会校验媒体类型与 ffprobe 结构；图片下载后检查大小与 magic/Content-Type，避免把跳转错误页当成图片保存。
 - 若以后开放局域网访问，需要增加认证、CSRF 防护，并对 `/api/image` 与 `file://` / 内网地址做更强的 SSRF 限制。
+
+## v1.0.2 豆包生图支持
+
+- 平台识别：`platforms.py` 新增 `doubao`（hosts `doubao.com`，mark「豆」，色彩 `#3b5bfd`）；`index.html` 首页平台标签与输入提示同步加入豆包。
+- 路由：`probe_url()` 中 `platform == "doubao"` 直接走 `_probe_doubao()`，不进入 yt-dlp / gallery-dl / BugPk。
+- `_probe_doubao()`：
+  - 校验路径包含 `/thread/<id>`；
+  - 使用临时 `requests.Session()` 保留首次响应写入的 `ttwid` Cookie，最多请求 5 次（间隔 0.65 s）；同时把用户 `cookies.txt` 中匹配的 Cookie 合并进 Cookie 头；
+  - 从 SSR `<script data-fn-args>` 的 `shareInfo`（或 `_ROUTER_DATA` 回退）解析数据；`_build_doubao_probe()` 输出 `source="doubao-ssr"`、`_media.doubao.images`（每张图的候选 URL 优先级列表）与 `image_count`。
+- `runner.py`：`needs_refresh` 加入 `"doubao-ssr"`（豆包直链有时效签名，任务开始时会重新读取分享页）；图片步骤识别 `source == "doubao-ssr"`，调用 `download_images_direct(..., prefix="doubao", Referer="https://www.doubao.com/")`，输出 `doubao_01.png` 等；视频/音频步骤因能力为 false 自动跳过；文案步骤写出 `文案.txt`（含提示词）。
+- 豆包页面特点：首次匿名请求只返回空壳，必须带回 `ttwid` 再请求一次；因此豆包使用临时 Session，而共享 httpkit 的 `fetch_html` 仍保持「每次清 Cookie、避免跨站泄漏」的默认策略。
+- 测试：`DoubaoProbeTests` 覆盖脚本属性解析、同一图去重、多图与提示词提取、JSON 字符串 block 兼容、无水印 raw 优先、无生成图片时返回 `NO_MEDIA`；`test_platform_detection` 增加豆包链接。共 34 项单元测试。
+- 实测：指定单图链接 → 1 张 2048×2048 PNG 原图 + 文案 + ZIP；五图分享 → 5 张 PNG；桌面端无头 Edge 解析预览（图片/文案默认选中，视频/音频置灰）、结果卡片 2048×2048 加载、灯箱打开与下载正常，0 控制台错误。
 
 ## v1.0.1 编码兼容性修复
 

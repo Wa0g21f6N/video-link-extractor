@@ -416,7 +416,7 @@ def _run_job(store, job_id: str, ctx: JobContext) -> None:
         probe = store.load_probe(job.get("probe_id") or "")
         needs_refresh = (
             probe is None
-            or source in ("douyin-ssr", "xhs-ssr", "bugpk", "page-meta")
+            or source in ("douyin-ssr", "xhs-ssr", "doubao-ssr", "bugpk", "page-meta")
             or not probe.get("_media")
         )
         if needs_refresh:
@@ -504,6 +504,15 @@ def _run_job(store, job_id: str, ctx: JobContext) -> None:
                             lists, dest_dir, ctx, prefix="photo",
                             headers={"User-Agent": UA_MOBILE, "Referer": "https://www.douyin.com/"},
                             label="正在下载图片",
+                        )
+                    elif source == "doubao-ssr":
+                        lists = [list(x) for x in (((probe.get("_media") or {}).get("doubao") or {}).get("images") or []) if x]
+                        if not lists:
+                            raise StepSkipped("这个豆包分享里没有生成图片")
+                        files = extract.download_images_direct(
+                            lists, dest_dir, ctx, prefix="doubao",
+                            headers={"User-Agent": UA_DESKTOP, "Referer": "https://www.doubao.com/"},
+                            label="正在下载豆包原图",
                         )
                     elif source == "xhs-ssr":
                         lists = [list(x) for x in (((probe.get("_media") or {}).get("xhs") or {}).get("images") or []) if x]

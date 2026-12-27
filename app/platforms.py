@@ -28,6 +28,10 @@ PLATFORMS: dict[str, dict] = {
         "name": "小红书", "mark": "红", "color": "#ff2442", "fg": "#ffffff",
         "hosts": ("xiaohongshu.com", "xhslink.com", "xhslink.cn", "rednote.com"), "referer": "https://www.xiaohongshu.com/",
     },
+    "doubao": {
+        "name": "豆包", "mark": "豆", "color": "#3b5bfd", "fg": "#ffffff",
+        "hosts": ("doubao.com",), "referer": "https://www.doubao.com/",
+    },
     "weibo": {
         "name": "微博", "mark": "微", "color": "#e6162d", "fg": "#ffffff",
         "hosts": ("weibo.com", "weibo.cn", "t.cn"), "referer": "https://weibo.com/",

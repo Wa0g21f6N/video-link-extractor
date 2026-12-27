@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import html as html_lib
 import os
 import sys
 import tempfile
@@ -46,6 +47,7 @@ class UrlTests(unittest.TestCase):
             "https://www.instagram.com/p/abc/": "instagram",
             "https://xhslink.com/a/abc": "xiaohongshu",
             "https://www.xiaohongshu.com/explore/abc": "xiaohongshu",
+            "https://www.doubao.com/thread/x8GRRwoq1dGlkJIov": "doubao",
             "https://www.tiktok.com/@a/photo/1": "tiktok",
             "https://weibo.com/123/abc": "weibo",
             "https://v.kuaishou.com/abc": "kuaishou",
@@ -334,6 +336,95 @@ class JSStateTests(unittest.TestCase):
         self.assertEqual(meta["og:title"], "标题 & 副标题")
         self.assertEqual(meta["og:image"], "https://img.example/cover.jpg")
         self.assertEqual(meta["description"], "描述")
+
+
+class DoubaoProbeTests(unittest.TestCase):
+    def _payload(self):
+        raw_url = "https://p26-flow-imagex-sign.byteimg.com/tos/a.jpeg~tplv-image_raw.png?x=1&amp;y=2"
+        ori_url = "https://p3-flow-imagex-sign.byteimg.com/tos/a.jpeg~tplv-cgen_lwm3.png?x=1"
+        thumb_url = "https://p11-flow-imagex-sign.byteimg.com/tos/a.jpeg~tplv-cthumb.png"
+        creation = {
+            "type": 1, "id": "c1", "image": {
+                "key": "tos/a.jpeg",
+                "image_ori_raw": {"url": raw_url, "width": 2048, "height": 2048},
+                "image_ori": {"url": ori_url, "width": 2048, "height": 2048},
+                "image_thumb": {"url": thumb_url, "width": 384, "height": 384},
+                "gen_params": {"prompt": "清晨薄雾中的青绿色山谷"},
+            },
+        }
+        second = {
+            "type": 1, "id": "c2", "image": {
+                "key": "tos/b.jpeg",
+                "image_ori": {"url": "https://img.example/b.jpg", "width": 1440, "height": 1920},
+                "image_preview": {"url": "https://img.example/b-preview.jpg"},
+                "image_thumb": {"url": "https://img.example/b-thumb.jpg"},
+                "gen_params": {"prompt": "城市夜景"},
+            },
+        }
+        message = {
+            "message_id": "m2", "user_type": 2,
+            "content": json.dumps([
+                {"block_type": 2074, "content": {"creation_block": {"creations": [creation, creation]}}},
+            ]),
+            "content_block": [
+                {"block_type": 2074, "content": {"creation_block": {"creations": [creation, creation]}}},
+                # Some SSR snapshots carry the block content as a JSON string.
+                {"block_type": 2074, "content": json.dumps({"creation_block": {"creations": [second]}})},
+            ],
+        }
+        user = {"message_id": "m1", "user_type": 1, "content_block": [{"block_type": 10000, "content": {"text_block": {"text": "帮我生成两张图"}}}]}
+        return {
+            "data": {
+                "share_info": {"share_id": "abc", "share_name": "测试生图", "share_time": "1798355572000", "user": {"nick_name": "测试用户"}},
+                "message_snapshot": {"message_list": [user, message], "thread_message_list": {}},
+            }
+        }
+
+    def test_extract_from_script_attr(self):
+        payload = self._payload()
+        args = html_lib.escape(json.dumps(["thread_(token)/page", "shareInfo", payload]), quote=True)
+        html = f"""<html><head></head><body><script async data-fn-name="r" data-script-src="modern-run-router-data-fn" data-fn-args='{args}'>runRouterDataFn();</script></body></html>"""
+        got = extract._extract_doubao_share_payload(html)
+        self.assertIsNotNone(got)
+        self.assertEqual(got["data"]["share_info"]["share_name"], "测试生图")
+
+    def test_build_probe_multi_images(self):
+        p = extract._build_doubao_probe(self._payload(), "https://www.doubao.com/thread/abc")
+        self.assertEqual(p["platform"], "doubao")
+        self.assertEqual(p["platform_name"], "豆包")
+        self.assertEqual(p["source"], "doubao-ssr")
+        self.assertEqual(p["title"], "测试生图")
+        self.assertEqual(p["author_name"], "测试用户")
+        self.assertEqual(p["image_count"], 2)
+        self.assertEqual(p["timestamp"], 1798355572.0)
+        self.assertTrue(p["has_photos"])
+        self.assertFalse(p["has_video"])
+        self.assertFalse(p["has_audio"])
+        self.assertEqual(p["kind"], "images")
+        self.assertEqual(p["capabilities"], {"video": False, "photos": True, "audio": False, "caption": True, "subtitles": False})
+        self.assertIn("清晨薄雾中的青绿色山谷", p["description"])
+        self.assertIn("城市夜景", p["description"])
+        self.assertEqual(p["_cover_remote"], "https://p11-flow-imagex-sign.byteimg.com/tos/a.jpeg~tplv-cthumb.png")
+        lists = p["_media"]["doubao"]["images"]
+        self.assertEqual(len(lists), 2)
+        # raw first (and unescaped), then ori, then thumb; no HEIC variants.
+        self.assertTrue(lists[0][0].endswith("image_raw.png?x=1&y=2"))
+        self.assertIn("cgen_lwm3", lists[0][1])
+        self.assertEqual(lists[1][0], "https://img.example/b.jpg")
+        pub = extract.build_public_probe(p)
+        self.assertNotIn("_media", pub)
+        self.assertTrue(pub["cover"].startswith("/api/image?url="))
+        self.assertIn("photos", pub["capabilities"])
+
+    def test_no_generated_images_raises(self):
+        payload = self._payload()
+        payload["data"]["message_snapshot"]["message_list"] = [
+            {"message_id": "u1", "user_type": 1, "content_block": [{"block_type": 10000, "content": {"text_block": {"text": "你好"}}}]}
+        ]
+        with self.assertRaises(AppError) as cm:
+            extract._build_doubao_probe(payload, "https://www.doubao.com/thread/abc")
+        self.assertEqual(cm.exception.code, "NO_MEDIA")
+        self.assertIn("没有找到生成", cm.exception.message)
 
 
 class CaptionTests(unittest.TestCase):

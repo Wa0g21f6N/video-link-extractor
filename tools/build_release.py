@@ -13,13 +13,13 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-VERSION = "1.0.1"
+VERSION = "1.0.2"
 OUT = ROOT / "dist" / f"LinkPick-v{VERSION}-portable.zip"
 
 INCLUDE_DIRS = ["app", "bin", "docs", "licenses", "runtime", "tests", "vendor", "web"]
 INCLUDE_FILES = [
     ".gitignore", "LICENSE", "README.md", "run.py", "setup.ps1", "THIRD_PARTY_NOTICES.md",
-    "启动拾取.bat", "安装依赖.bat", "停止拾取.bat", "使用说明.txt", "requirements.txt",
+    "启动拾取.bat", "安装依赖.bat", "停止拾取.bat", "使用说明.txt",
 ]
 EXCL_DIRS = {"__pycache__", "_scratch", "data", "dist", ".git", ".idea", ".vscode", "tools"}
 EXCL_SUFFIX = {".pyc", ".pyo", ".tmp", ".part"}

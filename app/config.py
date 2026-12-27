@@ -23,7 +23,7 @@ SETTINGS_PATH = DATA_DIR / "settings.json"
 COOKIE_PATH = DATA_DIR / "cookies.txt"
 
 APP_NAME = "拾取 LinkPick"
-APP_VERSION = "1.0.1"
+APP_VERSION = "1.0.2"
 
 IS_WINDOWS = os.name == "nt"
 CREATE_NO_WINDOW = 0x08000000 if IS_WINDOWS else 0
@@ -96,6 +96,7 @@ def ytdlp_path() -> Path | None:
             BIN_DIR / "yt-dlp",
             _which("yt-dlp"),
             _which("yt-dlp.exe"),
+            Path("C:/zzml/app/yt-dlp/yt-dlp.exe"),
             Path.home() / ".local" / "bin" / "yt-dlp",
         ]
     )
@@ -111,6 +112,7 @@ def ffmpeg_path() -> Path | None:
             BIN_DIR / exe,
             BIN_DIR / "ffmpeg.exe",
             _which("ffmpeg"),
+            Path("C:/zzml/app/yt-dlp/ffmpeg.exe"),
             sibling,
         ]
     )
@@ -126,6 +128,7 @@ def ffprobe_path() -> Path | None:
             BIN_DIR / exe,
             BIN_DIR / "ffprobe.exe",
             _which("ffprobe"),
+            Path("C:/zzml/app/yt-dlp/ffprobe.exe"),
             sibling,
         ]
     )
