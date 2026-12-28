@@ -230,18 +230,18 @@ python run.py --no-open --port 17890 --data data-dev
 
 v1.0.6 追加：新增 4 项主题资源测试（共 46 项单元测试通过）；无头 Edge 验证浅色 / 深色首页与深色结果卡截图、主题按钮切换 → localStorage → 刷新保持、`?theme=dark|light` 临时覆盖与手动切换清参；桌面安装版复测静默安装、启动、真实提取（抖音视频 + 封面 + 文案）与卸载。
 
-v1.0.7 追加：新增 `tests/test_security.py` 22 项安全回归测试（共 68 项全部通过）；验证 CSRF Token / Host / Origin 拦截、图片签名与内网地址拒绝、旧任务封面重签名、Cookie 子域与路径匹配边界，以及被拒绝的请求不会破坏 keep-alive 连接。
+v1.0.7 追加：新增 `tests/test_security.py` 22 项安全回归测试（共 68 项全部通过）；验证 CSRF Token / Host / Origin 拦截 图片签名与内网地址拒绝 旧任务封面重签名 Cookie 子域与路径匹配边界 以及被拒绝的请求不会破坏 keep-alive 连接
 
 ## 更新记录
 
 ### v1.0.7（2026-12-28）
 
-- 安全修复（本地服务即使只监听本机，也要防止浏览器里的恶意网页跨站操作）：
-  - 本地 API 增加每进程随机 **CSRF Token**（`X-LinkPick-Token`，启动时注入页面）以及 **Host / Origin / `Sec-Fetch-Site`** 校验，阻止恶意网页跨站触发解析、建任务、删任务、改设置或导入 Cookie；带 JSON 请求体的写接口强制 `Content-Type: application/json`；
-  - `/api/image` 改为带 **HMAC 签名**的临时地址（签名密钥保存在数据目录的 `image-signing.key`，旧任务封面在读取时自动重签名）；抓取前校验目标必须是公网 http(s) 地址，拒绝 localhost、内网、链路本地与云元数据地址，并对每次重定向重新校验；
-  - `cookie_header_for()` 按 Netscape 的 `include_subdomains` 标志匹配域名（host-only Cookie 不再发送给子域），并按 RFC 6265 的路径边界匹配（`/foo` 不再匹配 `/foobar`）。
-- 新增 `tests/test_security.py`（22 项），单元测试合计 **68 项**。
-- 修复 v1.0.6 Release 校验文件 `LinkPick-v1.0.6-SHA256SUMS.txt` 的格式：此前误写入 PowerShell 对象文本，现为标准的 `SHA256  文件名` 行。
+- 安全修复（本地服务即使只监听本机 也要防止浏览器里的恶意网页跨站操作）：
+  - 本地 API 增加每进程随机 **CSRF Token**（`X-LinkPick-Token` 启动时注入页面）以及 **Host / Origin / `Sec-Fetch-Site`** 校验 阻止恶意网页跨站触发解析 建任务 删任务 改设置或导入 Cookie；带 JSON 请求体的写接口强制 `Content-Type: application/json`；
+  - `/api/image` 改为带 **HMAC 签名**的临时地址（签名密钥保存在数据目录的 `image-signing.key` 旧任务封面在读取时自动重签名）；抓取前校验目标必须是公网 http(s) 地址 拒绝 localhost 内网 链路本地与云元数据地址 并对每次重定向重新校验；
+  - `cookie_header_for()` 按 Netscape 的 `include_subdomains` 标志匹配域名（host-only Cookie 不再发送给子域） 并按 RFC 6265 的路径边界匹配（`/foo` 不再匹配 `/foobar`）
+- 新增 `tests/test_security.py`（22 项） 单元测试合计 **68 项**
+- 修复 v1.0.6 Release 校验文件 `LinkPick-v1.0.6-SHA256SUMS.txt` 的格式：此前误写入 PowerShell 对象文本 现为标准的 `SHA256  文件名` 行
 
 ### v1.0.6（2026-12-28）
 
