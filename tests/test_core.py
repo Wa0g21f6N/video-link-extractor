@@ -604,5 +604,46 @@ class CookieAndSettingsTests(unittest.TestCase):
             config.validate_proxy("ftp://127.0.0.1:21")
 
 
+class ThemeAssetTests(unittest.TestCase):
+    """Static checks for the light / dark theme wiring in the web UI."""
+
+    def setUp(self):
+        self.web = ROOT / "web"
+        self.html = (self.web / "index.html").read_text(encoding="utf-8")
+        self.css = (self.web / "app.css").read_text(encoding="utf-8")
+        self.js = (self.web / "app.js").read_text(encoding="utf-8")
+
+    def test_theme_toggle_markup_and_bootstrap_script(self):
+        self.assertIn('id="themeToggle"', self.html)
+        self.assertIn('id="themeIconUse"', self.html)
+        self.assertIn('href="#i-moon"', self.html)
+        self.assertIn('id="i-sun"', self.html)
+        self.assertIn('content="light dark"', self.html)
+        self.assertIn('localStorage.getItem("linkpick-theme")', self.html)
+        self.assertIn("dataset.theme", self.html)
+
+    def test_dark_theme_css_uses_semantic_tokens(self):
+        self.assertIn('html[data-theme="dark"]', self.css)
+        self.assertIn("--on-ink:", self.css)
+        self.assertIn("--on-accent:", self.css)
+        self.assertIn("--shadow-color:", self.css)
+        # Hard-coded ink shadows would turn into a pale glow in dark mode.
+        self.assertNotRegex(self.css, r"box-shadow\s*:[^;{}]*var\(--ink\)")
+
+    def test_theme_controller_and_shell_bridge(self):
+        self.assertIn("function initTheme()", self.js)
+        self.assertIn("function applyTheme(theme)", self.js)
+        self.assertIn("prefers-color-scheme: dark", self.js)
+        self.assertIn('postMessage("linkpick-theme:"', self.js)
+        self.assertIn("initTheme();", self.js)
+
+    def test_version_consistency(self):
+        from app import __version__
+
+        self.assertEqual(__version__, "1.0.6")
+        self.assertEqual(config.APP_VERSION, "1.0.6")
+        self.assertIn("LinkPick <em>v1.0.6</em>", self.html)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

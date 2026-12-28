@@ -6,7 +6,7 @@
 
 No account and no cloud service are required; results are saved directly on your computer. The interface is a local web app (the portable build defaults to `http://127.0.0.1:17890`), and all extraction is powered by open-source engines installed locally. The Windows desktop installer opens the same interface in a native window.
 
-> **Ready to use (regular users):** go to the **Releases** page and download the **Windows desktop installer** `LinkPick-v1.0.5-Setup.exe` (about 136 MB) or the **portable build** `LinkPick-v1.0.5-portable.zip` (about 18.5 MB). This source repository does not include the bundled runtimes or engines; to run from source, see “Run from source” below.
+> **Ready to use (regular users):** go to the **Releases** page and download the **Windows desktop installer** `LinkPick-v1.0.6-Setup.exe` (about 136 MB) or the **portable build** `LinkPick-v1.0.6-portable.zip` (about 19.5 MB). This source repository does not include the bundled runtimes or engines; to run from source, see “Run from source” below.
 
 ![LinkPick home screen](docs/screenshots/home.png)
 
@@ -21,6 +21,7 @@ No account and no cloud service are required; results are saved directly on your
 | Audio | Extracts MP3 (192 kbps) or M4A (AAC 192 kbps); when both video and audio are selected, audio is separated from the downloaded video instead of downloading it again |
 | Tasks | Background queue, live progress, cancel, retry, history, open folder, single-file download, ZIP packaging and resume records |
 | Settings | Network proxy (HTTP / HTTPS / SOCKS5), import / remove `cookies.txt`, engine version status |
+| Appearance | **Dark / light theme**: toggle with the moon / sun button in the top-right corner; follows the system by default and remembers manual choices. Covers the home screen, parse preview, queue, result cards, settings dialog and lightbox; the desktop app's native title bar follows the theme too |
 
 > “Caption” here means the post’s text information and platform subtitles. It does not include OCR or speech-to-text. Private, paid and DRM-protected content is out of scope.
 
@@ -28,9 +29,9 @@ No account and no cloud service are required; results are saved directly on your
 
 ### Windows desktop installer (recommended)
 
-`LinkPick-v1.0.5-Setup.exe` is an installed desktop application: the interface runs in its own native window without opening a browser or showing a console window. The installer bundles FFmpeg / FFprobe and all runtime dependencies.
+`LinkPick-v1.0.6-Setup.exe` is an installed desktop application: the interface runs in its own native window without opening a browser or showing a console window. The installer bundles FFmpeg / FFprobe and all runtime dependencies.
 
-1. Download `LinkPick-v1.0.5-Setup.exe` from Releases and run it.
+1. Download `LinkPick-v1.0.6-Setup.exe` from Releases and run it.
 2. Follow the installer. The default install directory is `%LOCALAPPDATA%\Programs\LinkPick` and administrator rights are not required. The installer creates Start Menu and desktop shortcuts.
 3. Open **拾取 LinkPick** from the desktop or Start Menu: paste a share link → click `解析链接` (Parse) → choose video / cover / images / caption / audio → click `开始提取` (Start extraction). Closing the window exits the app and stops the background service.
 4. The download button saves files to your system Downloads folder; `打开文件夹` (Open folder) opens the task output folder in File Explorer.
@@ -39,11 +40,11 @@ No account and no cloud service are required; results are saved directly on your
 - **Requirements:** Windows 10 / 11 x64. The UI needs the Microsoft Edge WebView2 Runtime, which is normally preinstalled on Windows 11; if it is missing, the installer runs Microsoft’s bootstrapper and needs an internet connection.
 - **Data and uninstall:** tasks, settings and cookies live in `%LOCALAPPDATA%\LinkPick\data`; backend logs are in `%LOCALAPPDATA%\LinkPick\logs`; the WebView2 cache is in `%LOCALAPPDATA%\LinkPick\WebView2`. If that directory is not writable, the app falls back to `LinkPickData\data` under the install directory. Uninstall from the Start Menu shortcut or Windows Settings → Apps. Uninstalling keeps user data; to remove it completely, delete `%LOCALAPPDATA%\LinkPick` manually (the `LINKPICK_DATA` environment variable can point to a different data directory).
 - **Unsigned build warning:** the installer and main executable are not code-signed, so Windows SmartScreen may warn about an “Unknown publisher”. Verify the downloaded file against the SHA-256 in the Release first, then choose “More info → Run anyway”.
-- Full instructions are available in `使用说明-桌面版.txt` inside the install directory and in the Release asset `LinkPick-v1.0.5-Desktop-Instructions.txt`.
+- Full instructions are available in `使用说明-桌面版.txt` inside the install directory and in the Release asset `LinkPick-v1.0.6-Desktop-Instructions.txt`.
 
 ### Portable build (no installation, Windows)
 
-The steps below apply to `LinkPick-v1.0.5-portable.zip` downloaded from Releases (or an extracted portable folder).
+The steps below apply to `LinkPick-v1.0.6-portable.zip` downloaded from Releases (or an extracted portable folder).
 
 1. Double-click **`启动拾取.bat`** (Start LinkPick).
 2. The browser opens <http://127.0.0.1:17890> automatically. If it does not, open that address manually.
@@ -141,7 +142,7 @@ These platforms may not be directly reachable on some networks, or may trigger h
 2. If it still fails, export Netscape-format `cookies.txt` with a browser extension (for example *Get cookies.txt LOCALLY*), import it in Settings and retry.
 3. `cookies.txt` is equivalent to a login credential. It is stored only in `data\` on this machine; never send it to others. You can remove it from Settings when not needed.
 
-Since v1.0.5, YouTube uses the bundled **yt-dlp 2026.12.12 + yt-dlp-ejs 0.9.0 + quickjs-ng 0.19.0** engines. With valid YouTube cookies, this fixes the SABR/no-direct-URL problem on older yt-dlp for logged-in videos (typical errors: `The page needs to be reloaded` / `Requested format is not available`). If you still hit these errors, make sure you are using the complete v1.0.5 release, export fresh YouTube cookies, and keep the configured proxy working.
+Since v1.0.5, YouTube uses the bundled **yt-dlp 2026.12.12 + yt-dlp-ejs 0.9.0 + quickjs-ng 0.19.0** engines. With valid YouTube cookies, this fixes the SABR/no-direct-URL problem on older yt-dlp for logged-in videos (typical errors: `The page needs to be reloaded` / `Requested format is not available`). If you still hit these errors, make sure you are using the complete latest release, export fresh YouTube cookies, and keep the configured proxy working.
 
 ## Screenshots
 
@@ -160,6 +161,12 @@ Doubao generated image preview:
 Video cover result:
 
 ![Video cover result](docs/screenshots/cover.png)
+
+Dark mode (home and extraction result, v1.0.6):
+
+| Dark home | Dark result |
+| --- | --- |
+| ![Dark home](docs/screenshots/home-dark.png) | ![Dark result](docs/screenshots/result-dark.png) |
 
 ## Project structure
 
@@ -222,6 +229,14 @@ python run.py --no-open --port 17890 --data data-dev
 Local verification (2026-12-27): all 42 unit tests passed; API end-to-end tests covered Douyin video / images / short links, Bilibili video / audio / opus, Xiaohongshu video, Doubao single-image / five-image shares, X video / animated GIF / image posts, YouTube video and caption, Instagram Reel, plus settings, cookie import/removal, Range downloads, ZIP, cancellation and retry. A headless Edge run covered desktop and mobile UI interactions and screenshots (0 console errors). The “video + automatic cover” combination passed on all six video platforms (Douyin / Bilibili / X / Xiaohongshu / Instagram / YouTube). v1.0.5 tests: with imported YouTube cookies, `gdsUKphmB3Y` parsed successfully (23 real audio/video formats, up to 1080P) and a complete 360P download succeeded (72,103,370 B, H.264/AAC, 880.1 s) with a cover JPG (213,388 B), caption, 4 SRT subtitle files and a ZIP (72,340,871 B); `AcTym3OESBI` parsed successfully (40 real formats, formats up to 4050P, with H.264 options up to 720P in the UI).
 
 ## Changelog
+
+### v1.0.6 (2026-12-28)
+
+- Added a **dark mode** (web UI and Windows desktop installer):
+  - A new moon / sun button in the top-right corner toggles the theme. By default it follows the system `prefers-color-scheme`; manual choices are saved in `localStorage` (key `linkpick-theme`) and survive reloads, restarts and multiple tabs. `?theme=dark` / `?theme=light` temporarily force a theme (a manual toggle removes the parameter and persists the choice).
+  - `web/app.css` now has semantic tokens (`--on-ink`, `--on-accent`, `--shadow-color`) and a full dark override layer covering the top bar, input card, parse preview and type cards, job queue, progress and status pills, video / cover / audio / caption result cards, empty states, how-to cards, settings dialog, cookie section, engine list and toasts.
+  - Desktop app: `LinkPick.exe` receives theme messages from WebView2, switches the native title bar to dark via DWM, and syncs the window / WebView2 background and loading text to avoid a white flash.
+  - Added 4 `ThemeAssetTests` assertions (46 unit tests passing); headless Edge verified light / dark home screenshots, dark result cards, toggle → localStorage → reload persistence, and the `?theme=` override plus clearing on manual toggle; the v1.0.6 installer was re-tested with silent install, launch, a real extraction (Douyin video + cover + caption) and uninstall.
 
 ### v1.0.5 (2026-12-27)
 

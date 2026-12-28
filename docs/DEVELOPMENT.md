@@ -181,3 +181,12 @@ runtime\python.exe -m unittest discover -s tests -v
 - 修复三：`ensure_h264_compatible()` 是最后防线。下载后若 ffprobe 的 `vcodec` 不是 `h264`，用 FFmpeg 转码为 H.264 + AAC，`+faststart`，删除旧文件并更新结果元数据；转码失败保留原文件。对 `_direct_video`（抖音 / 小红书 / 接口直链）与 `download_video_ytdlp` 都生效。
 - 回归：`tests/test_core.py` 新增 `test_avc_first_format_selector`、`test_bilibili_av1_not_promoted_over_avc`、`test_only_av1_site_still_offers_4k`，共 31 项测试。
 - 验证：同一 B 站视频重新提取后选择 `30080+30280`，ffprobe 为 `h264 / avc1`，1920×1080，音频 AAC；旧任务文件与 Downloads 中的旧文件均已替换。
+
+## v1.0.6 深色主题
+
+- 设计：`web/app.css` 保留原有浅色变量，并新增语义 token：`--on-ink`（墨色底上的反白文字，深色模式翻转为深色文字）、`--on-accent`（橙 / 绿 / 黄等强调色上的固定深色文字）、`--shadow-color`（硬阴影颜色，深色模式为黑色）。基础样式中局部 `box-shadow: … var(--ink)` 统一改为 `var(--shadow-color)`；强调色背景组件（品牌标、导航计数、主按钮、类型图标、音频 / 设置图标、空状态卡、悬停态图标按钮）文字改用 `var(--on-accent)`；墨色底组件（导航激活态、筛选 / 分段按钮激活态、选中复选框、格式勾选、输入框清除按钮悬停）文字改用 `var(--on-ink)`。
+- 深色变量集中在 `app.css` 末尾 `html[data-theme="dark"]` 块：纸张 / 卡片 / 墨色 / 分隔线 / 强调色 / 阴影，以及顶部栏、输入卡、解析预览与类型选项、状态徽标、步骤药丸、通知、音频 / 封面 / 文案结果卡、文件 chip、空状态、howto 卡片、设置弹窗、Cookie 区域、引擎列表、Toast 等 40+ 组件的深色覆盖。主视觉拼贴、平台的品牌色与灯箱保持固定配色。
+- `index.html`：`<meta name="color-scheme" content="light dark">`；`<head>` 内联脚本在首帧前按 `?theme=` → `localStorage["linkpick-theme"]` → `prefers-color-scheme` 的顺序设置 `document.documentElement.dataset.theme`，避免闪烁；桌面版同时通过 `window.chrome.webview.postMessage("linkpick-theme:<theme>")` 通知原生外壳。
+- 右上角新增 `#themeToggle`（月亮 / 太阳图标，`aria-pressed` 表示是否深色）；`app.js` 的 `preferredTheme() / applyTheme() / setTheme() / initTheme()` 负责图标、按钮标签、`<meta name="theme-color">` 同步，`localStorage` 持久化，未手动选择时跟随系统主题变化，多标签页 `storage` 事件同步。手动切换会移除 URL 中的 `?theme=` 参数并写入 `localStorage`。
+- 桌面外壳 `LinkPick.exe`（WinForms + WebView2）：注册 `CoreWebView2.WebMessageReceived` 接收 `linkpick-theme:dark|light`，调用 `DwmSetWindowAttribute(hwnd, 20/19, …)` 切换原生深色标题栏，并同步窗口 / WebView2 背景与加载文字颜色。
+- 测试：`tests/test_core.py` 新增 `ThemeAssetTests`（按钮 / 图标 / 引导脚本、深色变量块、语义 token、无 `box-shadow … var(--ink)` 残留、主题控制器与外壳消息、版本一致性）；无头 Edge 截图验证浅色 / 深色首页与深色结果页；CDP 验证切换 → `localStorage` → 刷新保持、`?theme=dark` 临时覆盖与手动切换清参。

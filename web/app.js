@@ -7,6 +7,91 @@
   const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => escMap[c]);
   const ico = (name, cls = "") => `<svg class="ico ${cls}" aria-hidden="true"><use href="#i-${name}"></use></svg>`;
 
+  // ---------------------------------------------------------------- theme
+  const THEME_KEY = "linkpick-theme";
+  const themeMedia = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+
+  function storedTheme() {
+    try {
+      const saved = localStorage.getItem(THEME_KEY);
+      return saved === "dark" || saved === "light" ? saved : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function queryTheme() {
+    try {
+      const q = new URLSearchParams(location.search).get("theme");
+      return q === "dark" || q === "light" ? q : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function preferredTheme() {
+    const forced = queryTheme();
+    if (forced) return forced;
+    const saved = storedTheme();
+    if (saved) return saved;
+    return themeMedia && themeMedia.matches ? "dark" : "light";
+  }
+
+  function applyTheme(theme) {
+    const dark = theme === "dark";
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute("content", dark ? "#12110f" : "#f5f0e6");
+    const btn = $("#themeToggle");
+    if (btn) {
+      btn.setAttribute("aria-pressed", dark ? "true" : "false");
+      btn.setAttribute("aria-label", dark ? "切换到浅色模式" : "切换到深色模式");
+      btn.title = dark ? "切换到浅色模式" : "切换到深色模式";
+    }
+    const use = $("#themeIconUse");
+    if (use) use.setAttribute("href", dark ? "#i-sun" : "#i-moon");
+    try {
+      if (window.chrome && window.chrome.webview && window.chrome.webview.postMessage) {
+        window.chrome.webview.postMessage("linkpick-theme:" + (dark ? "dark" : "light"));
+      }
+    } catch {}
+  }
+
+  function setTheme(theme, persist) {
+    if (persist) {
+      try {
+        localStorage.setItem(THEME_KEY, theme);
+      } catch {}
+      try {
+        // A ?theme= override applies to this visit only; a manual toggle makes
+        // the choice persistent, so drop the query parameter.
+        const url = new URL(location.href);
+        if (url.searchParams.has("theme")) {
+          url.searchParams.delete("theme");
+          history.replaceState(null, "", url.pathname + url.search + url.hash);
+        }
+      } catch {}
+    }
+    applyTheme(theme);
+  }
+
+  function initTheme() {
+    applyTheme(preferredTheme());
+    $("#themeToggle")?.addEventListener("click", () => {
+      setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark", true);
+    });
+    if (themeMedia) {
+      const onSystemChange = () => {
+        if (!storedTheme() && !queryTheme()) applyTheme(themeMedia.matches ? "dark" : "light");
+      };
+      if (themeMedia.addEventListener) themeMedia.addEventListener("change", onSystemChange);
+      else if (themeMedia.addListener) themeMedia.addListener(onSystemChange);
+    }
+    window.addEventListener("storage", (event) => {
+      if (event.key === THEME_KEY) applyTheme(preferredTheme());
+    });
+  }
+
   const TYPE_META = {
     video: { label: "视频", icon: "video" },
     cover: { label: "封面", icon: "photo" },
@@ -1374,6 +1459,7 @@
   }
 
   async function init() {
+    initTheme();
     bindEvents();
     updateClearBtn();
     await loadInitial();
