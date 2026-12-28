@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
 import os
+import secrets
 import shutil
 import subprocess
 import sys
@@ -23,7 +26,7 @@ SETTINGS_PATH = DATA_DIR / "settings.json"
 COOKIE_PATH = DATA_DIR / "cookies.txt"
 
 APP_NAME = "拾取 LinkPick"
-APP_VERSION = "1.0.6"
+APP_VERSION = "1.0.7"
 
 IS_WINDOWS = os.name == "nt"
 CREATE_NO_WINDOW = 0x08000000 if IS_WINDOWS else 0
@@ -365,13 +368,46 @@ def delete_cookies() -> None:
             pass
 
 
+def _cookie_domain_matches(host: str, domain: str, include_subdomains: bool) -> bool:
+    """RFC 6265-style domain match that respects the include_subdomains flag."""
+    host = (host or "").strip().lower().rstrip(".")
+    raw = (domain or "").strip().lower()
+    if not host or not raw:
+        return False
+    # The Netscape TRUE/FALSE column is authoritative: a host-only cookie
+    # (FALSE) must never be sent to subdomains, even if its domain is stored
+    # with a legacy leading dot.
+    allow_subdomains = bool(include_subdomains)
+    bare = raw.lstrip(".")
+    if not bare:
+        return False
+    if host == bare:
+        return True
+    return allow_subdomains and host.endswith("." + bare)
+
+
+def _cookie_path_matches(request_path: str, cookie_path: str) -> bool:
+    """RFC 6265 path match: /foo matches /foo and /foo/bar, never /foobar."""
+    request_path = request_path or "/"
+    cookie_path = cookie_path or "/"
+    if not cookie_path.startswith("/"):
+        cookie_path = "/" + cookie_path
+    if request_path == cookie_path:
+        return True
+    if not request_path.startswith(cookie_path):
+        return False
+    if cookie_path.endswith("/"):
+        return True
+    return len(request_path) > len(cookie_path) and request_path[len(cookie_path)] == "/"
+
+
 def cookie_header_for(url: str, path: str | None = None) -> str:
     """Build a Cookie header for a URL using the local Netscape cookies file."""
     file_path = Path(path) if path else COOKIE_PATH
     if not file_path.is_file():
         return ""
-    host = (urlparse(url).hostname or "").lower()
     parsed_url = urlparse(url)
+    host = (parsed_url.hostname or "").strip().lower().rstrip(".")
     target_path = parsed_url.path or "/"
     is_https = parsed_url.scheme.lower() == "https"
     pairs: list[str] = []
@@ -380,18 +416,84 @@ def cookie_header_for(url: str, path: str | None = None) -> str:
     except Exception:
         return ""
     for row in rows:
-        domain = row["domain"]
-        bare = domain.lstrip(".")
-        domain_ok = host == bare or host.endswith("." + bare)
-        if not domain_ok:
+        if not _cookie_domain_matches(host, row["domain"], row["include_subdomains"]):
             continue
         if row["secure"] and not is_https:
             continue
-        cookie_path = row["path"] or "/"
-        if not target_path.startswith(cookie_path):
+        if not _cookie_path_matches(target_path, row["path"]):
             continue
         pairs.append(f'{row["name"]}={row["value"]}')
     return "; ".join(pairs)
+
+
+# ---------------------------------------------------------------------------
+# Signed local image proxy
+# ---------------------------------------------------------------------------
+
+_image_key_lock = threading.Lock()
+_image_keys: dict[str, bytes] = {}
+
+
+def _image_key_path() -> Path:
+    return DATA_DIR / "image-signing.key"
+
+
+def image_sign_key() -> bytes:
+    """Return the persistent per-data-dir key used to sign /api/image URLs."""
+    path = _image_key_path()
+    cache_key = str(path)
+    cached = _image_keys.get(cache_key)
+    if cached:
+        return cached
+    with _image_key_lock:
+        cached = _image_keys.get(cache_key)
+        if cached:
+            return cached
+        key = b""
+        try:
+            if path.is_file():
+                key = bytes.fromhex(path.read_text(encoding="ascii").strip())
+                if len(key) != 32:
+                    key = b""
+        except Exception:
+            key = b""
+        if not key:
+            key = secrets.token_bytes(32)
+            try:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                tmp = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+                tmp.write_text(key.hex(), encoding="ascii")
+                os.replace(tmp, path)
+                if not IS_WINDOWS:
+                    try:
+                        os.chmod(path, 0o600)
+                    except OSError:
+                        pass
+            except OSError:
+                # Read-only data dir: fall back to an in-process key. URLs stay
+                # consistent for this run, but will not verify after a restart.
+                pass
+        _image_keys[cache_key] = key
+        return key
+
+
+def _image_signature(url: str, referer: str) -> str:
+    msg = f"{url}\n{referer or ''}".encode("utf-8")
+    return hmac.new(image_sign_key(), msg, hashlib.sha256).hexdigest()[:32]
+
+
+def sign_image_url(url: str, referer: str = "") -> str:
+    return _image_signature(url, referer or "")
+
+
+def verify_image_signature(url: str, referer: str, signature: str) -> bool:
+    if not url or not signature:
+        return False
+    try:
+        expected = _image_signature(url, referer or "")
+        return hmac.compare_digest(expected, str(signature))
+    except Exception:
+        return False
 
 
 def proxy_for_requests(proxy: str) -> dict | None:

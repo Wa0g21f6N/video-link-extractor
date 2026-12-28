@@ -190,3 +190,12 @@ runtime\python.exe -m unittest discover -s tests -v
 - 右上角新增 `#themeToggle`（月亮 / 太阳图标，`aria-pressed` 表示是否深色）；`app.js` 的 `preferredTheme() / applyTheme() / setTheme() / initTheme()` 负责图标、按钮标签、`<meta name="theme-color">` 同步，`localStorage` 持久化，未手动选择时跟随系统主题变化，多标签页 `storage` 事件同步。手动切换会移除 URL 中的 `?theme=` 参数并写入 `localStorage`。
 - 桌面外壳 `LinkPick.exe`（WinForms + WebView2）：注册 `CoreWebView2.WebMessageReceived` 接收 `linkpick-theme:dark|light`，调用 `DwmSetWindowAttribute(hwnd, 20/19, …)` 切换原生深色标题栏，并同步窗口 / WebView2 背景与加载文字颜色。
 - 测试：`tests/test_core.py` 新增 `ThemeAssetTests`（按钮 / 图标 / 引导脚本、深色变量块、语义 token、无 `box-shadow … var(--ink)` 残留、主题控制器与外壳消息、版本一致性）；无头 Edge 截图验证浅色 / 深色首页与深色结果页；CDP 验证切换 → `localStorage` → 刷新保持、`?theme=dark` 临时覆盖与手动切换清参。
+
+## v1.0.7 本地服务安全加固
+
+- **CSRF 防护**：`server.State` 为每个服务实例生成随机 `csrf_token`（`secrets.token_urlsafe(32)`），`_serve_static` 在返回 `index.html` 时替换 `__CSRF_TOKEN__` 占位符；`web/app.js` 的 `api()` 读取 `<meta name="linkpick-token">` 并自动附加 `X-LinkPick-Token` 请求头（`hmac.compare_digest` 校验）。
+- **请求边界**：`Handler._guard_request()` 校验 `Host` 只允许 `localhost` / `*.localhost` / IP 字面量（阻止 DNS rebinding 域名），校验 `Origin` 必须与 `Host` 同源、`Sec-Fetch-Site` 不得为 `cross-site`。除 `/api/health`、`/api/image`、`/api/jobs/<id>/files/...` 与 `/api/jobs/<id>/zip` 这些浏览器媒体直连路径外，所有 `/api/*` 都要求有效 Token；`_read_json()` 强制 `Content-Type: application/json`（否则 415）。
+- **图片代理**：`httpkit.image_proxy_url()` 生成带 `sig` 的 `/api/image?url=…&ref=…&sig=…`；`config.sign_image_url()` 使用保存在数据目录 `image-signing.key` 的 32 字节随机密钥做 HMAC-SHA256（截取 32 位十六进制）。`server` 在抓取前调用 `config.verify_image_signature()` 验签；`httpkit.validate_remote_target()` 对 URL 协议、userinfo、localhost、内网 / 回环 / 链路本地 / 组播 / 保留地址和所有 DNS 解析结果逐一检查，`_request_remote_image()` 手动逐跳处理重定向并在每一跳前重新校验。校验在图片缓存读取之前执行，旧缓存不能绕过限制。`store.public_job()` 通过 `resign_image_proxy_url()` 为 v1.0.6 及更早任务的 `cover` 地址自动重签名。
+- **Cookie 匹配**：`config._cookie_domain_matches()` 严格按 `include_subdomains` 标志决定是否允许子域（host-only Cookie 只匹配精确主机）；`_cookie_path_matches()` 按 RFC 6265 边界匹配：cookie 路径 `/foo` 可匹配 `/foo`、`/foo/`、`/foo/bar`，不匹配 `/foobar`；`secure` 标记仍只在 HTTPS 下发送。
+- **测试**：新增 `tests/test_security.py` 共 22 项（Cookie 域名 / 路径 / Secure、图片目标校验与 DNS 混合解析、重定向到内网拦截、旧缓存绕过、签名篡改、旧任务封面重签名、真实本地 HTTP 服务的 Token / Origin / Host / Content-Type / 免令牌媒体路径校验，以及被拒绝的 POST 请求不会破坏 keep-alive 连接）；单元测试合计 68 项全部通过。
+- **发布校验**：`LinkPick-v1.0.6-SHA256SUMS.txt` 修复为标准 `SHA256  文件名` 行格式（此前生成脚本误把 `Get-FileHash` 对象整体插入字符串）。

@@ -220,8 +220,15 @@
     return parts.join(" · ");
   }
 
+  function csrfToken() {
+    const meta = document.querySelector('meta[name="linkpick-token"]');
+    return meta ? meta.getAttribute("content") || "" : "";
+  }
+
   async function api(path, options = {}) {
     const opts = { ...options, headers: { ...(options.headers || {}) } };
+    const token = csrfToken();
+    if (token && !opts.headers["X-LinkPick-Token"]) opts.headers["X-LinkPick-Token"] = token;
     if (opts.body !== undefined && typeof opts.body !== "string") {
       opts.headers["Content-Type"] = "application/json";
       opts.body = JSON.stringify(opts.body);

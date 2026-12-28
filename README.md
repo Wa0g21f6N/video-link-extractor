@@ -6,7 +6,7 @@
 
 不需要注册账号 不需要云端服务 提取结果直接保存在你的电脑里 界面是一个本地 Web 应用（便携版默认 `http://127.0.0.1:17890`） 全部提取能力来自本机安装的开源引擎；Windows 桌面安装版在原生窗口中打开同一界面
 
-> **下载即用（普通用户）**：请前往本仓库的 **Releases** 页面 下载 **Windows 桌面安装版** `LinkPick-v1.0.6-Setup.exe`（约 136 MB）或 **免安装便携版** `LinkPick-v1.0.6-portable.zip`（约 19.5 MB） 本仓库的源码不包含随包运行时与引擎；直接克隆源码开发请按下方「从源码运行」自行安装依赖
+> **下载即用（普通用户）**：请前往本仓库的 **Releases** 页面 下载 **Windows 桌面安装版** `LinkPick-v1.0.7-Setup.exe`（约 136 MB）或 **免安装便携版** `LinkPick-v1.0.7-portable.zip`（约 19.5 MB） 本仓库的源码不包含随包运行时与引擎；直接克隆源码开发请按下方「从源码运行」自行安装依赖
 
 ![拾取 LinkPick 首页](docs/screenshots/home.png)
 
@@ -29,9 +29,9 @@
 
 ### Windows 桌面安装版（推荐）
 
-`LinkPick-v1.0.6-Setup.exe` 是安装式桌面程序：界面在独立的原生窗口中运行 不打开浏览器 也没有控制台窗口 安装包已内置 FFmpeg / FFprobe 与全部运行依赖
+`LinkPick-v1.0.7-Setup.exe` 是安装式桌面程序：界面在独立的原生窗口中运行 不打开浏览器 也没有控制台窗口 安装包已内置 FFmpeg / FFprobe 与全部运行依赖
 
-1. 从 Releases 下载 `LinkPick-v1.0.6-Setup.exe` 并双击运行
+1. 从 Releases 下载 `LinkPick-v1.0.7-Setup.exe` 并双击运行
 2. 按向导完成安装：默认安装到 `%LOCALAPPDATA%\Programs\LinkPick` 无需管理员权限；安装程序会创建开始菜单和桌面快捷方式
 3. 从桌面或开始菜单打开 **拾取 LinkPick**：粘贴分享链接 → 解析链接 → 勾选视频 / 封面 / 图片 / 文案 / 音频 → 开始提取 关闭窗口即退出程序并停止后台服务
 4. 下载按钮会把文件保存到系统「下载」目录；「打开文件夹」会在资源管理器中打开当前任务的输出目录
@@ -40,11 +40,11 @@
 - **系统要求**：Windows 10 / 11 x64；界面依赖 Microsoft Edge WebView2 运行时（Windows 11 一般已自带 缺失时安装程序会调用微软引导器联网安装）
 - **数据与卸载**：任务 设置 cookies 保存在 `%LOCALAPPDATA%\LinkPick\data` 后端日志在 `%LOCALAPPDATA%\LinkPick\logs` WebView2 缓存在 `%LOCALAPPDATA%\LinkPick\WebView2`；若该目录不可写会回退到安装目录下的 `LinkPickData\data` 卸载请使用开始菜单中的卸载快捷方式或 Windows「设置 → 应用」 卸载不会删除用户数据；彻底清除请手动删除 `%LOCALAPPDATA%\LinkPick`（可用环境变量 `LINKPICK_DATA` 指定其他数据目录）
 - **未签名提示**：安装包与主程序未做代码签名 Windows SmartScreen 可能提示「未知发布者」；请先用 Release 中的 SHA-256 校验值核对下载文件 确认无误后点「更多信息 → 仍要运行」
-- 完整说明见安装目录内的 `使用说明-桌面版.txt` 或 Release 附件 `LinkPick-v1.0.6-Desktop-Instructions.txt`
+- 完整说明见安装目录内的 `使用说明-桌面版.txt` 或 Release 附件 `LinkPick-v1.0.7-Desktop-Instructions.txt`
 
 ### 免安装便携版（Windows 便携包）
 
-以下步骤适用于从 Releases 下载的 `LinkPick-v1.0.6-portable.zip`（或解压后的便携目录）
+以下步骤适用于从 Releases 下载的 `LinkPick-v1.0.7-portable.zip`（或解压后的便携目录）
 
 1. 双击 **`启动拾取.bat`**
 2. 浏览器自动打开 <http://127.0.0.1:17890>（没弹出就手动打开这个地址）
@@ -219,7 +219,7 @@ linkpick\
 ## 开发与测试
 
 ```bat
-:: 从源码运行时的单元测试（42 项；便携包可用 runtime\python.exe 代替 python）
+:: 从源码运行时的单元测试（68 项；便携包可用 runtime\python.exe 代替 python）
 python -m unittest discover -s tests -v
 
 :: 用独立数据目录启动开发实例
@@ -230,7 +230,18 @@ python run.py --no-open --port 17890 --data data-dev
 
 v1.0.6 追加：新增 4 项主题资源测试（共 46 项单元测试通过）；无头 Edge 验证浅色 / 深色首页与深色结果卡截图、主题按钮切换 → localStorage → 刷新保持、`?theme=dark|light` 临时覆盖与手动切换清参；桌面安装版复测静默安装、启动、真实提取（抖音视频 + 封面 + 文案）与卸载。
 
+v1.0.7 追加：新增 `tests/test_security.py` 22 项安全回归测试（共 68 项全部通过）；验证 CSRF Token / Host / Origin 拦截、图片签名与内网地址拒绝、旧任务封面重签名、Cookie 子域与路径匹配边界，以及被拒绝的请求不会破坏 keep-alive 连接。
+
 ## 更新记录
+
+### v1.0.7（2026-12-28）
+
+- 安全修复（本地服务即使只监听本机，也要防止浏览器里的恶意网页跨站操作）：
+  - 本地 API 增加每进程随机 **CSRF Token**（`X-LinkPick-Token`，启动时注入页面）以及 **Host / Origin / `Sec-Fetch-Site`** 校验，阻止恶意网页跨站触发解析、建任务、删任务、改设置或导入 Cookie；带 JSON 请求体的写接口强制 `Content-Type: application/json`；
+  - `/api/image` 改为带 **HMAC 签名**的临时地址（签名密钥保存在数据目录的 `image-signing.key`，旧任务封面在读取时自动重签名）；抓取前校验目标必须是公网 http(s) 地址，拒绝 localhost、内网、链路本地与云元数据地址，并对每次重定向重新校验；
+  - `cookie_header_for()` 按 Netscape 的 `include_subdomains` 标志匹配域名（host-only Cookie 不再发送给子域），并按 RFC 6265 的路径边界匹配（`/foo` 不再匹配 `/foobar`）。
+- 新增 `tests/test_security.py`（22 项），单元测试合计 **68 项**。
+- 修复 v1.0.6 Release 校验文件 `LinkPick-v1.0.6-SHA256SUMS.txt` 的格式：此前误写入 PowerShell 对象文本，现为标准的 `SHA256  文件名` 行。
 
 ### v1.0.6（2026-12-28）
 

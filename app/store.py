@@ -11,6 +11,7 @@ import uuid
 from pathlib import Path
 
 from . import config
+from .httpkit import resign_image_proxy_url
 
 ID_RE = re.compile(r"^[a-f0-9]{8,32}$")
 _write_lock = threading.RLock()
@@ -215,6 +216,10 @@ def public_job(job: dict) -> dict:
     j = copy.deepcopy(job)
     j.pop("logs", None)
     j["active"] = j.get("status") in ("queued", "running")
+    # Jobs created before v1.0.7 carry unsigned /api/image URLs; re-sign them
+    # on the way out so old job cards keep loading their cover previews.
+    if j.get("cover"):
+        j["cover"] = resign_image_proxy_url(j["cover"])
     results = []
     for idx, item in enumerate(j.get("results") or []):
         r = dict(item)

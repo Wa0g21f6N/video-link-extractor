@@ -23,6 +23,7 @@ from .httpkit import (
     _detect_image_magic,
     fetch_html,
     fetch_json,
+    image_proxy_url,
 )
 from .platforms import decorators, detect_platform, platform_info, referer_for
 
@@ -229,12 +230,7 @@ def _video_format_selector(max_height: int | None) -> str:
 
 
 def _image_proxy_url(url: str, referer: str = "") -> str:
-    if not url:
-        return ""
-    out = "/api/image?url=" + quote(url, safe="")
-    if referer:
-        out += "&ref=" + quote(referer, safe="")
-    return out
+    return image_proxy_url(url, referer)
 
 
 def _image_magic(head: bytes) -> str:

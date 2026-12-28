@@ -1,10 +1,13 @@
 from __future__ import annotations
 
 import html
+import hmac
+import ipaddress
 import json
 import mimetypes
 import os
 import re
+import secrets
 import shutil
 import socket
 import subprocess
@@ -29,6 +32,10 @@ _zip_lock = threading.Lock()
 def _status_for(code: str) -> int:
     if code in ("NOT_FOUND",):
         return 404
+    if code in ("FORBIDDEN",):
+        return 403
+    if code in ("UNSUPPORTED_MEDIA_TYPE",):
+        return 415
     if code in ("BUSY", "PROBE_EXPIRED"):
         return 409
     if code in ("NETWORK",):
@@ -47,6 +54,10 @@ class State:
     def __init__(self):
         self.store = Store()
         self.manager = JobManager(self.store)
+        # Random per-process token injected into index.html. Cross-site pages
+        # cannot read it (same-origin policy) and cannot set the custom header
+        # without a CORS preflight, which this server never approves.
+        self.csrf_token = secrets.token_urlsafe(32)
 
 
 def _content_disposition(kind: str, filename: str) -> str:
@@ -148,6 +159,11 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
+        if self.close_connection:
+            # A rejected request may still have an unread body (e.g. CSRF or
+            # Content-Type checks run before _read_json). Never let that body
+            # be parsed as the next request on a keep-alive connection.
+            self.send_header("Connection", "close")
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(body)
@@ -159,6 +175,9 @@ class Handler(BaseHTTPRequestHandler):
         self._send_json(status, {"ok": False, "error": err})
 
     def _read_json(self) -> dict:
+        ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+        if ctype != "application/json":
+            raise AppError("UNSUPPORTED_MEDIA_TYPE", "请求内容类型必须是 application/json")
         try:
             length = int(self.headers.get("Content-Length") or "0")
         except ValueError:
@@ -177,6 +196,78 @@ class Handler(BaseHTTPRequestHandler):
     def _query(self) -> dict:
         q = urllib.parse.urlparse(self.path).query
         return {k: v[-1] for k, v in urllib.parse.parse_qs(q, keep_blank_values=True).items()}
+
+    # -- request boundary checks -------------------------------------------
+    def _host_name(self) -> str:
+        host = (self.headers.get("Host") or "").strip()
+        if not host:
+            return ""
+        try:
+            parsed = urllib.parse.urlsplit("//" + host)
+            name = (parsed.hostname or "").strip().lower().rstrip(".")
+            _ = parsed.port
+            return name
+        except ValueError:
+            return ""
+
+    def _host_allowed(self) -> bool:
+        """Block DNS-rebinding hosts: only localhost names and IP literals."""
+        name = self._host_name()
+        if not name:
+            return False
+        if name == "localhost" or name.endswith(".localhost"):
+            return True
+        try:
+            ipaddress.ip_address(name)
+            return True
+        except ValueError:
+            return False
+
+    def _origin_allowed(self) -> bool:
+        origin = (self.headers.get("Origin") or "").strip()
+        if not origin:
+            return True
+        host = (self.headers.get("Host") or "").strip()
+        try:
+            o = urllib.parse.urlsplit(origin)
+            h = urllib.parse.urlsplit("//" + host)
+            o_host = (o.hostname or "").lower().rstrip(".")
+            h_host = (h.hostname or "").lower().rstrip(".")
+            o_port = o.port or (443 if o.scheme == "https" else 80)
+            h_port = h.port or 80
+        except ValueError:
+            return False
+        return bool(
+            o.scheme == "http" and o_host and h_host
+            and o_host == h_host and o_port == h_port
+        )
+
+    def _token_ok(self) -> bool:
+        supplied = (self.headers.get("X-LinkPick-Token") or "").strip()
+        expected = getattr(self.state, "csrf_token", "")
+        return bool(supplied and expected and hmac.compare_digest(supplied, expected))
+
+    def _guard_request(self, parts: list[str]) -> None:
+        if not self._host_allowed():
+            raise AppError("FORBIDDEN", "请求来源无效", "请通过 http://127.0.0.1:17890 或本机 IP 访问拾取。")
+        if (self.headers.get("Sec-Fetch-Site") or "").strip().lower() == "cross-site":
+            raise AppError("FORBIDDEN", "不接受跨站请求")
+        if not self._origin_allowed():
+            raise AppError("FORBIDDEN", "不接受跨站请求")
+        if not (parts and parts[0] == "api"):
+            return
+        # Plain browser requests (<video src>, <img src>, download links) cannot
+        # attach custom headers; those routes are protected by Host/Origin checks
+        # and (for images) signed URLs instead of the CSRF token.
+        public_api = (
+            (len(parts) == 2 and parts[1] in ("health", "image"))
+            or (len(parts) >= 4 and parts[1] == "jobs" and parts[3] in ("files", "zip"))
+        )
+        if not public_api and not self._token_ok():
+            raise AppError(
+                "FORBIDDEN", "请求缺少有效的安全令牌",
+                "请刷新页面后重试；如果仍失败，请重新启动拾取。",
+            )
 
     def _path_parts(self) -> list[str]:
         p = urllib.parse.urlparse(self.path).path
@@ -272,6 +363,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             self._route(method)
         except AppError as exc:
+            self.close_connection = True
             if exc.code == "NOT_FOUND":
                 self._send_error(404, exc.code, exc.message, exc.hint, exc.detail)
             else:
@@ -279,6 +371,7 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
             return
         except Exception as exc:
+            self.close_connection = True
             tb = traceback.format_exc()
             try:
                 sys.stderr.write(tb + "\n")
@@ -295,6 +388,7 @@ class Handler(BaseHTTPRequestHandler):
         path = parsed.path
         parts = self._path_parts()
         head = method == "HEAD"
+        self._guard_request(parts)
 
         # Static frontend
         if method in ("GET", "HEAD") and path in (
@@ -315,10 +409,13 @@ class Handler(BaseHTTPRequestHandler):
             q = self._query()
             url = q.get("url") or ""
             ref = q.get("ref") or ""
+            sig = q.get("sig") or ""
             if not url:
                 raise AppError("BAD_URL", "缺少图片地址")
+            if not config.verify_image_signature(url, ref, sig):
+                raise AppError("FORBIDDEN", "图片链接无效或已过期", "请重新解析作品后再试。")
             data, ctype = httpkit.fetch_remote_image(url, ref)
-            self._send_bytes(200, data, ctype, {"Cache-Control": "public, max-age=3600", "X-Content-Type-Options": "nosniff"})
+            self._send_bytes(200, data, ctype, {"Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff"})
             return
 
         if parts[0] != "api":
@@ -459,6 +556,8 @@ class Handler(BaseHTTPRequestHandler):
         data = target.read_bytes()
         if name == "index.html":
             data = data.replace(b"__STATIC_VERSION__", config.static_version().encode("ascii"))
+            token = str(getattr(self.state, "csrf_token", "")).encode("ascii", "ignore")
+            data = data.replace(b"__CSRF_TOKEN__", token)
         self._send_bytes(200, data, ctype, {"Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff"})
 
     # -- API handlers ------------------------------------------------------

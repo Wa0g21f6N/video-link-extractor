@@ -6,7 +6,7 @@
 
 No account and no cloud service are required; results are saved directly on your computer. The interface is a local web app (the portable build defaults to `http://127.0.0.1:17890`), and all extraction is powered by open-source engines installed locally. The Windows desktop installer opens the same interface in a native window.
 
-> **Ready to use (regular users):** go to the **Releases** page and download the **Windows desktop installer** `LinkPick-v1.0.6-Setup.exe` (about 136 MB) or the **portable build** `LinkPick-v1.0.6-portable.zip` (about 19.5 MB). This source repository does not include the bundled runtimes or engines; to run from source, see “Run from source” below.
+> **Ready to use (regular users):** go to the **Releases** page and download the **Windows desktop installer** `LinkPick-v1.0.7-Setup.exe` (about 136 MB) or the **portable build** `LinkPick-v1.0.7-portable.zip` (about 19.5 MB). This source repository does not include the bundled runtimes or engines; to run from source, see “Run from source” below.
 
 ![LinkPick home screen](docs/screenshots/home.png)
 
@@ -29,9 +29,9 @@ No account and no cloud service are required; results are saved directly on your
 
 ### Windows desktop installer (recommended)
 
-`LinkPick-v1.0.6-Setup.exe` is an installed desktop application: the interface runs in its own native window without opening a browser or showing a console window. The installer bundles FFmpeg / FFprobe and all runtime dependencies.
+`LinkPick-v1.0.7-Setup.exe` is an installed desktop application: the interface runs in its own native window without opening a browser or showing a console window. The installer bundles FFmpeg / FFprobe and all runtime dependencies.
 
-1. Download `LinkPick-v1.0.6-Setup.exe` from Releases and run it.
+1. Download `LinkPick-v1.0.7-Setup.exe` from Releases and run it.
 2. Follow the installer. The default install directory is `%LOCALAPPDATA%\Programs\LinkPick` and administrator rights are not required. The installer creates Start Menu and desktop shortcuts.
 3. Open **拾取 LinkPick** from the desktop or Start Menu: paste a share link → click `解析链接` (Parse) → choose video / cover / images / caption / audio → click `开始提取` (Start extraction). Closing the window exits the app and stops the background service.
 4. The download button saves files to your system Downloads folder; `打开文件夹` (Open folder) opens the task output folder in File Explorer.
@@ -40,11 +40,11 @@ No account and no cloud service are required; results are saved directly on your
 - **Requirements:** Windows 10 / 11 x64. The UI needs the Microsoft Edge WebView2 Runtime, which is normally preinstalled on Windows 11; if it is missing, the installer runs Microsoft’s bootstrapper and needs an internet connection.
 - **Data and uninstall:** tasks, settings and cookies live in `%LOCALAPPDATA%\LinkPick\data`; backend logs are in `%LOCALAPPDATA%\LinkPick\logs`; the WebView2 cache is in `%LOCALAPPDATA%\LinkPick\WebView2`. If that directory is not writable, the app falls back to `LinkPickData\data` under the install directory. Uninstall from the Start Menu shortcut or Windows Settings → Apps. Uninstalling keeps user data; to remove it completely, delete `%LOCALAPPDATA%\LinkPick` manually (the `LINKPICK_DATA` environment variable can point to a different data directory).
 - **Unsigned build warning:** the installer and main executable are not code-signed, so Windows SmartScreen may warn about an “Unknown publisher”. Verify the downloaded file against the SHA-256 in the Release first, then choose “More info → Run anyway”.
-- Full instructions are available in `使用说明-桌面版.txt` inside the install directory and in the Release asset `LinkPick-v1.0.6-Desktop-Instructions.txt`.
+- Full instructions are available in `使用说明-桌面版.txt` inside the install directory and in the Release asset `LinkPick-v1.0.7-Desktop-Instructions.txt`.
 
 ### Portable build (no installation, Windows)
 
-The steps below apply to `LinkPick-v1.0.6-portable.zip` downloaded from Releases (or an extracted portable folder).
+The steps below apply to `LinkPick-v1.0.7-portable.zip` downloaded from Releases (or an extracted portable folder).
 
 1. Double-click **`启动拾取.bat`** (Start LinkPick).
 2. The browser opens <http://127.0.0.1:17890> automatically. If it does not, open that address manually.
@@ -219,7 +219,7 @@ The design draws on public practices from these open-source projects: yt-dlp’s
 ## Development and testing
 
 ```bat
-:: unit tests from source (42 tests; with the portable build use runtime\python.exe instead of python)
+:: unit tests from source (68 tests; with the portable build use runtime\python.exe instead of python)
 python -m unittest discover -s tests -v
 
 :: start a development instance with a separate data directory
@@ -228,7 +228,18 @@ python run.py --no-open --port 17890 --data data-dev
 
 Local verification (2026-12-27): all 42 unit tests passed; API end-to-end tests covered Douyin video / images / short links, Bilibili video / audio / opus, Xiaohongshu video, Doubao single-image / five-image shares, X video / animated GIF / image posts, YouTube video and caption, Instagram Reel, plus settings, cookie import/removal, Range downloads, ZIP, cancellation and retry. A headless Edge run covered desktop and mobile UI interactions and screenshots (0 console errors). The “video + automatic cover” combination passed on all six video platforms (Douyin / Bilibili / X / Xiaohongshu / Instagram / YouTube). v1.0.5 tests: with imported YouTube cookies, `gdsUKphmB3Y` parsed successfully (23 real audio/video formats, up to 1080P) and a complete 360P download succeeded (72,103,370 B, H.264/AAC, 880.1 s) with a cover JPG (213,388 B), caption, 4 SRT subtitle files and a ZIP (72,340,871 B); `AcTym3OESBI` parsed successfully (40 real formats, formats up to 4050P, with H.264 options up to 720P in the UI).
 
+v1.0.7 adds `tests/test_security.py` with 22 security regression tests (68 tests passing in total): CSRF token / Host / Origin rejection, image URL signatures and private-address blocking, re-signing of legacy job covers, cookie subdomain / path boundary matching, and keep-alive safety for rejected requests.
+
 ## Changelog
+
+### v1.0.7 (2026-12-28)
+
+- Security fixes for the local service (even when bound to loopback, a malicious page in the user's browser must not be able to drive it):
+  - Local APIs now require a per-process random **CSRF token** (`X-LinkPick-Token`, injected into the page at startup) plus **Host / Origin / `Sec-Fetch-Site`** checks, blocking cross-site parses, job creation / deletion, settings changes and cookie imports. JSON write endpoints now require `Content-Type: application/json`.
+  - `/api/image` now uses **HMAC-signed** temporary URLs (the key lives in `image-signing.key` in the data directory; legacy job covers are re-signed when read). Targets must resolve to public http(s) addresses only: localhost, private, link-local and cloud metadata ranges are rejected, and every redirect hop is re-validated.
+  - `cookie_header_for()` honours the Netscape `include_subdomains` flag (host-only cookies no longer reach subdomains) and follows RFC 6265 path boundaries (`/foo` no longer matches `/foobar`).
+- Added `tests/test_security.py` (22 tests); the suite now has **68 tests**.
+- Fixed the malformed v1.0.6 release checksum asset `LinkPick-v1.0.6-SHA256SUMS.txt`: it previously contained PowerShell object text and now uses standard `SHA256  filename` lines.
 
 ### v1.0.6 (2026-12-28)
 

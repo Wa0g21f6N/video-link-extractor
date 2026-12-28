@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import json
 import os
+import socket
 import threading
 import time
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, quote, urljoin, urlparse
 
 import requests
 
@@ -264,11 +266,130 @@ def _detect_image_magic(data: bytes) -> str:
     return ""
 
 
-def fetch_remote_image(url: str, referer: str = "") -> tuple[bytes, str]:
-    """Download a remote preview image with a local disk cache."""
-    u = urlparse(url)
-    if u.scheme not in ("http", "https") or not u.hostname:
+# ---------------------------------------------------------------------------
+# Image proxy URL signing (the network-side checks live in fetch_remote_image)
+# ---------------------------------------------------------------------------
+
+def image_proxy_url(url: str, referer: str = "") -> str:
+    """Build a local /api/image URL signed with the install's HMAC key."""
+    if not url:
+        return ""
+    out = "/api/image?url=" + quote(url, safe="")
+    if referer:
+        out += "&ref=" + quote(referer, safe="")
+    out += "&sig=" + quote(config.sign_image_url(url, referer), safe="")
+    return out
+
+
+def resign_image_proxy_url(local_url: str) -> str:
+    """Re-sign an older stored /api/image URL (used for pre-upgrade jobs)."""
+    if not isinstance(local_url, str) or not local_url.startswith("/api/image?"):
+        return local_url or ""
+    parsed = urlparse(local_url)
+    qs = parse_qs(parsed.query)
+    url = (qs.get("url") or [""])[-1]
+    ref = (qs.get("ref") or [""])[-1]
+    if not url:
+        return local_url
+    return image_proxy_url(url, ref)
+
+
+def _is_public_ip(ip) -> bool:
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+        ip = ip.ipv4_mapped
+    return bool(
+        ip.is_global
+        and not ip.is_private
+        and not ip.is_loopback
+        and not ip.is_link_local
+        and not ip.is_multicast
+        and not ip.is_reserved
+        and not ip.is_unspecified
+    )
+
+
+def validate_remote_target(url: str) -> None:
+    """Reject non-http(s) URLs and hosts resolving to loopback/private ranges.
+
+    Every resolved address must be public, so a hostname mixing a public and a
+    private A/AAAA record is rejected as well.
+    """
+    try:
+        u = urlparse(url)
+        scheme = (u.scheme or "").lower()
+        host = (u.hostname or "").strip().lower().rstrip(".")
+        if scheme not in ("http", "https") or not host:
+            raise AppError("BAD_URL", "图片地址无效")
+        if u.username or u.password:
+            raise AppError("BAD_URL", "图片地址无效")
+        try:
+            port = u.port or (443 if scheme == "https" else 80)
+        except ValueError:
+            raise AppError("BAD_URL", "图片地址无效")
+    except AppError:
+        raise
+    except ValueError:
         raise AppError("BAD_URL", "图片地址无效")
+    if host == "localhost" or host.endswith(".localhost"):
+        raise AppError("BAD_URL", "图片地址指向本机或内网，已拒绝")
+    try:
+        ip = ipaddress.ip_address(host.split("%")[0])
+        if not _is_public_ip(ip):
+            raise AppError("BAD_URL", "图片地址指向本机或内网，已拒绝")
+        return
+    except ValueError:
+        pass
+    try:
+        infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    except OSError as exc:
+        raise AppError("BAD_URL", "图片地址无法解析", detail=str(exc)) from exc
+    if not infos:
+        raise AppError("BAD_URL", "图片地址无法解析")
+    for info in infos:
+        addr = str(info[4][0]).split("%")[0]
+        try:
+            ip = ipaddress.ip_address(addr)
+        except ValueError:
+            raise AppError("BAD_URL", "图片地址解析结果无效")
+        if not _is_public_ip(ip):
+            raise AppError("BAD_URL", "图片地址指向本机或内网，已拒绝")
+
+
+def _request_remote_image(url: str, headers: dict, max_redirects: int = 5):
+    """Stream a remote image, validating every redirect hop before following."""
+    current = url
+    proxy = config.proxy_for_requests(config.load_settings().get("proxy", ""))
+    for _ in range(max_redirects + 1):
+        validate_remote_target(current)
+        try:
+            r = _session().get(
+                current, headers=headers, timeout=(10, 25), stream=True,
+                allow_redirects=False, proxies=proxy,
+            )
+        except requests.RequestException as exc:
+            raise AppError("IMAGE", "封面加载失败", detail=str(exc)) from exc
+        if r.status_code in (301, 302, 303, 307, 308):
+            loc = r.headers.get("Location")
+            r.close()
+            if not loc:
+                raise AppError("IMAGE", "封面加载失败（重定向地址无效）")
+            current = urljoin(current, loc)
+            continue
+        if r.status_code >= 400:
+            code = r.status_code
+            r.close()
+            raise AppError("IMAGE", f"封面加载失败（HTTP {code}）")
+        return r
+    raise AppError("IMAGE", "封面加载失败（重定向次数过多）")
+
+
+def fetch_remote_image(url: str, referer: str = "") -> tuple[bytes, str]:
+    """Download a remote preview image with a local disk cache.
+
+    Only public http(s) targets are allowed. Redirects are followed manually
+    so a public URL cannot bounce the server into the local network.
+    """
+    validate_remote_target(url)
     config.ensure_dirs()
     key = hashlib.sha1((url + "|" + referer).encode("utf-8")).hexdigest()
     data_path = config.IMAGE_CACHE_DIR / f"{key}.bin"
@@ -286,10 +407,7 @@ def fetch_remote_image(url: str, referer: str = "") -> tuple[bytes, str]:
     }
     if referer:
         headers["Referer"] = referer
-    try:
-        r = _session().get(url, headers=headers, timeout=(10, 25), stream=True, proxies=config.proxy_for_requests(config.load_settings().get("proxy", "")))
-    except requests.RequestException as exc:
-        raise AppError("IMAGE", "封面加载失败", detail=str(exc)) from exc
+    r = _request_remote_image(url, headers)
     try:
         with r:
             if r.status_code >= 400:

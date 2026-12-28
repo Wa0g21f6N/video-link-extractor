@@ -640,9 +640,9 @@ class ThemeAssetTests(unittest.TestCase):
     def test_version_consistency(self):
         from app import __version__
 
-        self.assertEqual(__version__, "1.0.6")
-        self.assertEqual(config.APP_VERSION, "1.0.6")
-        self.assertIn("LinkPick <em>v1.0.6</em>", self.html)
+        self.assertEqual(__version__, "1.0.7")
+        self.assertEqual(config.APP_VERSION, "1.0.7")
+        self.assertIn("LinkPick <em>v1.0.7</em>", self.html)
 
 
 if __name__ == "__main__":

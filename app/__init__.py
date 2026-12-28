@@ -1,3 +1,3 @@
 """LinkPick · 拾取 — local media extractor backend."""
 
-__version__ = "1.0.6"
+__version__ = "1.0.7"
