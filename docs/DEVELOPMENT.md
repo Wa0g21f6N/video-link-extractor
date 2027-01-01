@@ -199,3 +199,15 @@ runtime\python.exe -m unittest discover -s tests -v
 - **Cookie 匹配**：`config._cookie_domain_matches()` 严格按 `include_subdomains` 标志决定是否允许子域（host-only Cookie 只匹配精确主机）；`_cookie_path_matches()` 按 RFC 6265 边界匹配：cookie 路径 `/foo` 可匹配 `/foo`、`/foo/`、`/foo/bar`，不匹配 `/foobar`；`secure` 标记仍只在 HTTPS 下发送。
 - **测试**：新增 `tests/test_security.py` 共 22 项（Cookie 域名 / 路径 / Secure、图片目标校验与 DNS 混合解析、重定向到内网拦截、旧缓存绕过、签名篡改、旧任务封面重签名、真实本地 HTTP 服务的 Token / Origin / Host / Content-Type / 免令牌媒体路径校验，以及被拒绝的 POST 请求不会破坏 keep-alive 连接）；单元测试合计 68 项全部通过。
 - **发布校验**：`LinkPick-v1.0.6-SHA256SUMS.txt` 修复为标准 `SHA256  文件名` 行格式（此前生成脚本误把 `Get-FileHash` 对象整体插入字符串）。
+
+## v1.0.8 自动登录获取 Cookies（桌面安装版）
+
+- **入口**：设置弹窗的「登录态 cookies.txt」区域新增 `#cookieAuto`，仅在检测到 WebView2 桌面桥接（`window.chrome.webview`）时显示；`#autoCookieBtn` 展开 9 个平台按钮（YouTube / X / Instagram / 小红书 / 哔哩哔哩 / 抖音 / 微博 / TikTok / 豆包），点击后 `postMessage("linkpick-open-cookie-login:<id>")`；「清除自动登录缓存」发送 `linkpick-clear-cookie-login`。
+- **外壳（`shell/Program.cs`）**：
+  - `CookieLoginPresets` 保存每个平台的登录页、用于查询 Cookie 的 URL 列表与域名后缀白名单；
+  - `CookieLoginForm` 是独立 WinForms 登录窗口（工具栏 + WebView2），使用**独立且持久**的 WebView2 数据目录 `<stateRoot>\CookieLogin`（状态目录不可写时回退到 appDir\LinkPickData\CookieLogin），平台登录态因此能跨应用重启保留；
+  - 点击「保存 Cookies」时对每个平台 URL 调用 `CoreWebView2CookieManager.GetCookiesAsync(url)`，按域名白名单过滤并用 `domain\u0009path\u0009name` 去重，输出 Netscape 7 列（domain、include_subdomains、path、secure、expires、name、value）；HttpOnly Cookie 以 `#HttpOnly_` 前缀保留；`Expires` 在该 SDK 为 `DateTime`（会话 Cookie 用 `IsSession` 判断并写 0）；
+  - 保存前读取现有 `cookies.txt`，删除与本次平台域名匹配的旧行，保留其他平台行后追加新行，再以 JSON `{"content": ...}` POST 到 `/api/cookies`，携带从主页面 `<meta name="linkpick-token">` 读取的 `X-LinkPick-Token`（满足 v1.0.7 CSRF 校验）；
+  - 保存成功后关闭登录窗口，主窗口向页面发送 `linkpick-cookies-updated`；页面刷新设置并重绘 Cookie 状态。清除登录缓存会删除 `CookieLogin` 目录并返回 `linkpick-cookie-login-cleared` / `...-failed`；
+  - 测试钩子：环境变量 `LINKPICK_OPEN_COOKIE_LOGIN=<platform>`（主界面加载后自动打开登录窗口）与 `LINKPICK_COOKIE_AUTOSAVE_MS=<ms>`（登录窗口加载后定时自动保存），仅用于本地端到端验证。
+- **测试**：`tests/test_core.py` 新增 `AutoCookieTests`（入口 / 平台按钮 / 样式、消息桥接字符串），共 70 项单元测试；安装版实测用 `bilibili` 平台验证了抓取匿名 Cookie（含 HttpOnly）→ CSRF 令牌保存 → 合并写入 cookies.txt → 再次打开复用同一 CookieLogin profile 的流程。

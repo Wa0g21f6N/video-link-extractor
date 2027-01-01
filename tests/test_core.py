@@ -640,9 +640,41 @@ class ThemeAssetTests(unittest.TestCase):
     def test_version_consistency(self):
         from app import __version__
 
-        self.assertEqual(__version__, "1.0.7")
-        self.assertEqual(config.APP_VERSION, "1.0.7")
-        self.assertIn("LinkPick <em>v1.0.7</em>", self.html)
+        self.assertEqual(__version__, "1.0.8")
+        self.assertEqual(config.APP_VERSION, "1.0.8")
+        self.assertIn("LinkPick <em>v1.0.8</em>", self.html)
+
+
+class AutoCookieTests(unittest.TestCase):
+    """Static checks for the desktop shell's auto cookie-capture UI."""
+
+    def setUp(self):
+        self.web = ROOT / "web"
+        self.html = (self.web / "index.html").read_text(encoding="utf-8")
+        self.css = (self.web / "app.css").read_text(encoding="utf-8")
+        self.js = (self.web / "app.js").read_text(encoding="utf-8")
+
+    def test_auto_cookie_entry_and_platforms(self):
+        self.assertIn('id="cookieAuto"', self.html)
+        self.assertIn('id="autoCookieBtn"', self.html)
+        self.assertIn('id="autoCookiePanel"', self.html)
+        self.assertIn('id="clearCookieLogin"', self.html)
+        self.assertIn('id="i-key"', self.html)
+        for platform in (
+            "youtube", "x", "instagram", "xiaohongshu", "bilibili",
+            "douyin", "weibo", "tiktok", "doubao",
+        ):
+            self.assertIn('data-platform="%s"' % platform, self.html)
+        self.assertIn(".auto-cookie-panel", self.css)
+
+    def test_auto_cookie_bridge_messages(self):
+        self.assertIn("function initCookieAuto()", self.js)
+        self.assertIn('"linkpick-open-cookie-login:"', self.js)
+        self.assertIn('"linkpick-cookies-updated"', self.js)
+        self.assertIn('"linkpick-clear-cookie-login"', self.js)
+        self.assertIn('"linkpick-cookie-login-cleared"', self.js)
+        self.assertIn('"linkpick-cookie-login-clear-failed"', self.js)
+        self.assertIn("initCookieAuto();", self.js)
 
 
 if __name__ == "__main__":

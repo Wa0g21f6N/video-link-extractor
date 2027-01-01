@@ -6,7 +6,7 @@
 
 No account and no cloud service are required; results are saved directly on your computer. The interface is a local web app (the portable build defaults to `http://127.0.0.1:17890`), and all extraction is powered by open-source engines installed locally. The Windows desktop installer opens the same interface in a native window.
 
-> **Ready to use (regular users):** go to the **Releases** page and download the **Windows desktop installer** `LinkPick-v1.0.7-Setup.exe` (about 136 MB) or the **portable build** `LinkPick-v1.0.7-portable.zip` (about 19.5 MB). This source repository does not include the bundled runtimes or engines; to run from source, see “Run from source” below.
+> **Ready to use (regular users):** go to the **Releases** page and download the **Windows desktop installer** `LinkPick-v1.0.8-Setup.exe` (about 136 MB) or the **portable build** `LinkPick-v1.0.8-portable.zip` (about 19.5 MB). This source repository does not include the bundled runtimes or engines; to run from source, see “Run from source” below.
 
 ![LinkPick home screen](docs/screenshots/home.png)
 
@@ -22,6 +22,7 @@ No account and no cloud service are required; results are saved directly on your
 | Tasks | Background queue, live progress, cancel, retry, history, open folder, single-file download, ZIP packaging and resume records |
 | Settings | Network proxy (HTTP / HTTPS / SOCKS5), import / remove `cookies.txt`, engine version status |
 | Appearance | **Dark / light theme**: toggle with the moon / sun button in the top-right corner; follows the system by default and remembers manual choices. Covers the home screen, parse preview, queue, result cards, settings dialog and lightbox; the desktop app's native title bar follows the theme too |
+| Sign-in cookies | The Windows desktop build supports **automatic cookie capture**: open Settings → login cookies → “Auto login & get cookies” → pick a platform → log in in the dedicated window → click “Save Cookies”. It collects the platform's cookies (including HttpOnly) from the embedded WebView2 session, merges them into `cookies.txt` per platform and remembers the login-window session for next time. Manual `cookies.txt` import remains available (and is what the portable / browser version uses) |
 
 > “Caption” here means the post’s text information and platform subtitles. It does not include OCR or speech-to-text. Private, paid and DRM-protected content is out of scope.
 
@@ -29,22 +30,23 @@ No account and no cloud service are required; results are saved directly on your
 
 ### Windows desktop installer (recommended)
 
-`LinkPick-v1.0.7-Setup.exe` is an installed desktop application: the interface runs in its own native window without opening a browser or showing a console window. The installer bundles FFmpeg / FFprobe and all runtime dependencies.
+`LinkPick-v1.0.8-Setup.exe` is an installed desktop application: the interface runs in its own native window without opening a browser or showing a console window. The installer bundles FFmpeg / FFprobe and all runtime dependencies.
 
-1. Download `LinkPick-v1.0.7-Setup.exe` from Releases and run it.
+1. Download `LinkPick-v1.0.8-Setup.exe` from Releases and run it.
 2. Follow the installer. The default install directory is `%LOCALAPPDATA%\Programs\LinkPick` and administrator rights are not required. The installer creates Start Menu and desktop shortcuts.
 3. Open **拾取 LinkPick** from the desktop or Start Menu: paste a share link → click `解析链接` (Parse) → choose video / cover / images / caption / audio → click `开始提取` (Start extraction). Closing the window exits the app and stops the background service.
 4. The download button saves files to your system Downloads folder; `打开文件夹` (Open folder) opens the task output folder in File Explorer.
+5. For content that requires a login (for example YouTube / X / Instagram / Xiaohongshu login walls): open **Settings → login cookies (`cookies.txt`) → 自动登录获取 Cookies** (auto login & get cookies), pick a platform, log in in the window that opens, then click **保存 Cookies** (Save Cookies). The app captures and merges the cookies needed for that platform and remembers the login-window session.
 
 - **What the installer contains:** native shell `LinkPick.exe`, backend `LinkPickEngine.exe`, Python 3.12, yt-dlp 2026.12.12, yt-dlp-ejs 0.9.0, gallery-dl 1.32.23, quickjs-ng 0.19.0, FFmpeg / FFprobe and license files. The application icon is now a cat and the publisher is `Wa0g21f6N`.
 - **Requirements:** Windows 10 / 11 x64. The UI needs the Microsoft Edge WebView2 Runtime, which is normally preinstalled on Windows 11; if it is missing, the installer runs Microsoft’s bootstrapper and needs an internet connection.
 - **Data and uninstall:** tasks, settings and cookies live in `%LOCALAPPDATA%\LinkPick\data`; backend logs are in `%LOCALAPPDATA%\LinkPick\logs`; the WebView2 cache is in `%LOCALAPPDATA%\LinkPick\WebView2`. If that directory is not writable, the app falls back to `LinkPickData\data` under the install directory. Uninstall from the Start Menu shortcut or Windows Settings → Apps. Uninstalling keeps user data; to remove it completely, delete `%LOCALAPPDATA%\LinkPick` manually (the `LINKPICK_DATA` environment variable can point to a different data directory).
 - **Unsigned build warning:** the installer and main executable are not code-signed, so Windows SmartScreen may warn about an “Unknown publisher”. Verify the downloaded file against the SHA-256 in the Release first, then choose “More info → Run anyway”.
-- Full instructions are available in `使用说明-桌面版.txt` inside the install directory and in the Release asset `LinkPick-v1.0.7-Desktop-Instructions.txt`.
+- Full instructions are available in `使用说明-桌面版.txt` inside the install directory and in the Release asset `LinkPick-v1.0.8-Desktop-Instructions.txt`.
 
 ### Portable build (no installation, Windows)
 
-The steps below apply to `LinkPick-v1.0.7-portable.zip` downloaded from Releases (or an extracted portable folder).
+The steps below apply to `LinkPick-v1.0.8-portable.zip` downloaded from Releases (or an extracted portable folder).
 
 1. Double-click **`启动拾取.bat`** (Start LinkPick).
 2. The browser opens <http://127.0.0.1:17890> automatically. If it does not, open that address manually.
@@ -230,7 +232,17 @@ Local verification (2026-12-27): all 42 unit tests passed; API end-to-end tests 
 
 v1.0.7 adds `tests/test_security.py` with 22 security regression tests (68 tests passing in total): CSRF token / Host / Origin rejection, image URL signatures and private-address blocking, re-signing of legacy job covers, cookie subdomain / path boundary matching, and keep-alive safety for rejected requests.
 
+v1.0.8 adds 2 auto-cookie tests (70 tests passing in total). The installed build was verified with the Bilibili login window: anonymous cookies were captured, saved through the CSRF-token-protected API, merged into `cookies.txt`, and the persistent login profile was reused on the next launch; clear-login-cache and uninstall were also exercised.
+
 ## Changelog
+
+### v1.0.8 (2027-01-01)
+
+- Added **automatic cookie capture** to the Windows desktop installer:
+  - Settings → login cookies (`cookies.txt`) → auto login & get cookies → choose a platform (YouTube / X / Instagram / Xiaohongshu / Bilibili / Douyin / Weibo / TikTok / Doubao). A dedicated login window (embedded WebView2) opens; after logging in, click **Save Cookies**. The app reads that platform's cookies (including HttpOnly) from the window's `CookieManager`, converts them to Netscape format, replaces only that platform's old records in `cookies.txt` (keeping other platforms' cookies), saves through the v1.0.7 `X-LinkPick-Token`-protected API, and the main UI refreshes its cookie status automatically.
+  - The login window uses an isolated, persistent WebView2 data directory (`%LOCALAPPDATA%\LinkPick\CookieLogin`, with a fallback next to the data directory if unwritable), so the platform login is remembered and does not need to be repeated next time. Settings offers **清除自动登录缓存** (clear auto-login cache), which clears only the login-window profile and leaves `cookies.txt` untouched.
+  - Manual `cookies.txt` import remains; the auto-capture entry is hidden in the portable and browser versions because they have no desktop bridge.
+  - Added 2 `AutoCookieTests` assertions (70 unit tests passing); verified on the installed build that the Bilibili login window captures anonymous cookies, saves them through the CSRF-token-protected API, merges them into `cookies.txt`, and reuses the same login profile on the next launch.
 
 ### v1.0.7 (2026-12-28)
 

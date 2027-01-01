@@ -92,6 +92,69 @@
     });
   }
 
+  // ------------------------------------------ auto cookie capture (desktop shell)
+  function hasDesktopBridge() {
+    try {
+      return !!(window.chrome && window.chrome.webview && window.chrome.webview.postMessage);
+    } catch {
+      return false;
+    }
+  }
+
+  function initCookieAuto() {
+    const box = $("#cookieAuto");
+    if (!box) return;
+    if (!hasDesktopBridge()) {
+      box.hidden = true;
+      return;
+    }
+    box.hidden = false;
+    const foot = $("#cookieAutoFoot");
+    if (foot) foot.hidden = false;
+    const toggle = $("#autoCookieBtn");
+    const panel = $("#autoCookiePanel");
+    toggle?.addEventListener("click", () => {
+      const opening = panel ? panel.hidden : false;
+      if (panel) panel.hidden = !opening;
+      toggle.setAttribute("aria-expanded", opening ? "true" : "false");
+    });
+    panel?.addEventListener("click", (event) => {
+      const btn = event.target.closest("[data-platform]");
+      if (!btn) return;
+      const platform = btn.getAttribute("data-platform");
+      if (!platform) return;
+      try {
+        window.chrome.webview.postMessage("linkpick-open-cookie-login:" + platform);
+        toast("已打开登录窗口，登录后点击「保存 Cookies」");
+      } catch {
+        toast("无法打开登录窗口", "error");
+      }
+    });
+    $("#clearCookieLogin")?.addEventListener("click", () => {
+      try {
+        window.chrome.webview.postMessage("linkpick-clear-cookie-login");
+      } catch {
+        toast("无法清除登录缓存", "error");
+      }
+    });
+    try {
+      window.chrome.webview.addEventListener("message", async (event) => {
+        const data = event.data;
+        if (data === "linkpick-cookies-updated") {
+          const fresh = await refreshSettings();
+          if (fresh) {
+            renderCookieStatus();
+            toast("Cookies 已自动保存，登录态生效");
+          }
+        } else if (data === "linkpick-cookie-login-cleared") {
+          toast("已清除自动登录缓存（cookies.txt 仍保留，可在上方移除）");
+        } else if (data === "linkpick-cookie-login-clear-failed") {
+          toast("清除登录缓存失败，请关闭登录窗口后重试", "error");
+        }
+      });
+    } catch {}
+  }
+
   const TYPE_META = {
     video: { label: "视频", icon: "video" },
     cover: { label: "封面", icon: "photo" },
@@ -1467,6 +1530,7 @@
 
   async function init() {
     initTheme();
+    initCookieAuto();
     bindEvents();
     updateClearBtn();
     await loadInitial();

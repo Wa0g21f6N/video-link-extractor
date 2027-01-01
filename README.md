@@ -6,7 +6,7 @@
 
 不需要注册账号 不需要云端服务 提取结果直接保存在你的电脑里 界面是一个本地 Web 应用（便携版默认 `http://127.0.0.1:17890`） 全部提取能力来自本机安装的开源引擎；Windows 桌面安装版在原生窗口中打开同一界面
 
-> **下载即用（普通用户）**：请前往本仓库的 **Releases** 页面 下载 **Windows 桌面安装版** `LinkPick-v1.0.7-Setup.exe`（约 136 MB）或 **免安装便携版** `LinkPick-v1.0.7-portable.zip`（约 19.5 MB） 本仓库的源码不包含随包运行时与引擎；直接克隆源码开发请按下方「从源码运行」自行安装依赖
+> **下载即用（普通用户）**：请前往本仓库的 **Releases** 页面 下载 **Windows 桌面安装版** `LinkPick-v1.0.8-Setup.exe`（约 136 MB）或 **免安装便携版** `LinkPick-v1.0.8-portable.zip`（约 19.5 MB） 本仓库的源码不包含随包运行时与引擎；直接克隆源码开发请按下方「从源码运行」自行安装依赖
 
 ![拾取 LinkPick 首页](docs/screenshots/home.png)
 
@@ -21,7 +21,8 @@
 | 音频 | 独立提取 MP3（192 kbps）或 M4A（AAC 192 kbps）；同时勾选视频和音频时直接从已下载视频中分离 不重复下载 |
 | 任务 | 后台队列 实时进度 取消 失败重试 历史记录 打开文件夹 单文件下载 打包 ZIP 断点记录保留 |
 | 设置 | 网络代理（HTTP / HTTPS / SOCKS5） 导入 / 移除 `cookies.txt` 引擎版本检测 |
-| 外观 | **深色 / 浅色主题**：右上角月亮 / 太阳按钮一键切换 默认跟随系统 手动选择会被记住；覆盖首页、解析预览、任务队列、结果卡片、设置弹窗与灯箱 桌面安装版的窗口标题栏同步变色 |
+| 外观 | **深色 / 浅色主题**：右上角月亮 / 太阳按钮一键切换 默认跟随系统 手动选择会被记住；覆盖首页 解析预览 任务队列 结果卡片 设置弹窗与灯箱 桌面安装版的窗口标题栏同步变色 |
+| 登录态 | 桌面安装版支持**自动登录获取 Cookies**：设置里选择平台 → 弹出独立登录窗口 → 登录后一键抓取该平台所需 Cookie（含 HttpOnly）并按平台合并写入 `cookies.txt` 登录窗口会记住登录状态 下次无需重复登录；也可手动导入 `cookies.txt`（便携版 / 浏览器版使用手动导入） |
 
 > 「文案」指作品文字信息与平台字幕 不包含 OCR 或语音转写；私密 付费 DRM 内容不在支持范围内
 
@@ -29,22 +30,23 @@
 
 ### Windows 桌面安装版（推荐）
 
-`LinkPick-v1.0.7-Setup.exe` 是安装式桌面程序：界面在独立的原生窗口中运行 不打开浏览器 也没有控制台窗口 安装包已内置 FFmpeg / FFprobe 与全部运行依赖
+`LinkPick-v1.0.8-Setup.exe` 是安装式桌面程序：界面在独立的原生窗口中运行 不打开浏览器 也没有控制台窗口 安装包已内置 FFmpeg / FFprobe 与全部运行依赖
 
-1. 从 Releases 下载 `LinkPick-v1.0.7-Setup.exe` 并双击运行
+1. 从 Releases 下载 `LinkPick-v1.0.8-Setup.exe` 并双击运行
 2. 按向导完成安装：默认安装到 `%LOCALAPPDATA%\Programs\LinkPick` 无需管理员权限；安装程序会创建开始菜单和桌面快捷方式
 3. 从桌面或开始菜单打开 **拾取 LinkPick**：粘贴分享链接 → 解析链接 → 勾选视频 / 封面 / 图片 / 文案 / 音频 → 开始提取 关闭窗口即退出程序并停止后台服务
 4. 下载按钮会把文件保存到系统「下载」目录；「打开文件夹」会在资源管理器中打开当前任务的输出目录
+5. 需要登录才能取回的内容（例如 YouTube / X / Instagram / 小红书登录墙）：打开右上角「设置 → 登录态 cookies.txt」→ 点「自动登录获取 Cookies」选择平台 → 在弹出的登录窗口里完成登录后点「保存 Cookies」 程序会自动抓取并合并保存该平台所需 Cookie 登录窗口会记住登录状态
 
 - **安装包内容**：原生窗口外壳 `LinkPick.exe` 后端引擎 `LinkPickEngine.exe` Python 3.12 yt-dlp 2026.12.12 yt-dlp-ejs 0.9.0 gallery-dl 1.32.23 quickjs-ng 0.19.0 FFmpeg / FFprobe 与许可证文件 应用图标已更新为猫图 发布者为 `Wa0g21f6N`
 - **系统要求**：Windows 10 / 11 x64；界面依赖 Microsoft Edge WebView2 运行时（Windows 11 一般已自带 缺失时安装程序会调用微软引导器联网安装）
 - **数据与卸载**：任务 设置 cookies 保存在 `%LOCALAPPDATA%\LinkPick\data` 后端日志在 `%LOCALAPPDATA%\LinkPick\logs` WebView2 缓存在 `%LOCALAPPDATA%\LinkPick\WebView2`；若该目录不可写会回退到安装目录下的 `LinkPickData\data` 卸载请使用开始菜单中的卸载快捷方式或 Windows「设置 → 应用」 卸载不会删除用户数据；彻底清除请手动删除 `%LOCALAPPDATA%\LinkPick`（可用环境变量 `LINKPICK_DATA` 指定其他数据目录）
 - **未签名提示**：安装包与主程序未做代码签名 Windows SmartScreen 可能提示「未知发布者」；请先用 Release 中的 SHA-256 校验值核对下载文件 确认无误后点「更多信息 → 仍要运行」
-- 完整说明见安装目录内的 `使用说明-桌面版.txt` 或 Release 附件 `LinkPick-v1.0.7-Desktop-Instructions.txt`
+- 完整说明见安装目录内的 `使用说明-桌面版.txt` 或 Release 附件 `LinkPick-v1.0.8-Desktop-Instructions.txt`
 
 ### 免安装便携版（Windows 便携包）
 
-以下步骤适用于从 Releases 下载的 `LinkPick-v1.0.7-portable.zip`（或解压后的便携目录）
+以下步骤适用于从 Releases 下载的 `LinkPick-v1.0.8-portable.zip`（或解压后的便携目录）
 
 1. 双击 **`启动拾取.bat`**
 2. 浏览器自动打开 <http://127.0.0.1:17890>（没弹出就手动打开这个地址）
@@ -162,7 +164,7 @@ v1.0.5 起 YouTube 使用 **yt-dlp 2026.12.12 + yt-dlp-ejs 0.9.0 + quickjs-ng 0.
 
 ![视频封面结果](docs/screenshots/cover.png)
 
-深色模式（首页与提取结果，v1.0.6）：
+深色模式（首页与提取结果 v1.0.6）：
 
 | 深色首页 | 深色结果 |
 | --- | --- |
@@ -228,11 +230,21 @@ python run.py --no-open --port 17890 --data data-dev
 
 本机实测（2026-12-27）：单元测试 42 项通过；API 端到端实测抖音视频 / 图集 / 短链 B 站视频 / 音频 / opus 小红书视频 豆包单图 / 五图分享 X 视频 / 动图 / 图片帖 YouTube 视频与文案 Instagram Reel 以及设置 Cookie 导入移除 Range 下载 ZIP 取消与重试；并用无头 Edge 对桌面端与移动端界面做了交互回归与截图检查（0 控制台错误） 六个视频平台（抖音 / B站 / X / 小红书 / Instagram / YouTube）的“视频 + 自动封面”组合均实测成功 v1.0.5 实测：带已导入的 YouTube cookies `gdsUKphmB3Y` 解析成功（23 个真实音视频格式 最高 1080P）并完整下载 360P 视频（72,103,370 B H.264/AAC 880.1 秒）+ 封面 JPG（213,388 B）+ 文案 + 4 份 SRT 字幕 + ZIP（72,340,871 B）；`AcTym3OESBI` 解析成功（40 个真实格式 最高 4050P 档位 界面 H.264 可达最高 720P）
 
-v1.0.6 追加：新增 4 项主题资源测试（共 46 项单元测试通过）；无头 Edge 验证浅色 / 深色首页与深色结果卡截图、主题按钮切换 → localStorage → 刷新保持、`?theme=dark|light` 临时覆盖与手动切换清参；桌面安装版复测静默安装、启动、真实提取（抖音视频 + 封面 + 文案）与卸载。
+v1.0.6 追加：新增 4 项主题资源测试（共 46 项单元测试通过）；无头 Edge 验证浅色 / 深色首页与深色结果卡截图 主题按钮切换 → localStorage → 刷新保持 `?theme=dark|light` 临时覆盖与手动切换清参；桌面安装版复测静默安装 启动 真实提取（抖音视频 + 封面 + 文案）与卸载 
 
 v1.0.7 追加：新增 `tests/test_security.py` 22 项安全回归测试（共 68 项全部通过）；验证 CSRF Token / Host / Origin 拦截 图片签名与内网地址拒绝 旧任务封面重签名 Cookie 子域与路径匹配边界 以及被拒绝的请求不会破坏 keep-alive 连接
 
+v1.0.8 追加：新增 2 项自动 Cookie 测试（共 70 项通过）；安装版验证自动登录窗口抓取哔哩哔哩 Cookies 经 CSRF 令牌保存并合并写入 cookies.txt 清除登录缓存与卸载流程
+
 ## 更新记录
+
+### v1.0.8（2027-01-01）
+
+- 桌面安装版新增**自动登录获取 Cookies**：
+  - 设置 → 登录态 cookies.txt → 自动登录获取 Cookies → 选择平台（YouTube / X / Instagram / 小红书 / 哔哩哔哩 / 抖音 / 微博 / TikTok / 豆包） 应用会打开一个独立的登录窗口（内置 WebView2） 在其中完成登录后点「保存 Cookies」 应用从该窗口会话的 `CookieManager` 抓取该平台域名的 Cookie（含 HttpOnly） 转成 Netscape 格式并只替换该平台域名的旧记录 再合并写入 `cookies.txt`（其他平台 Cookie 保留） 保存请求携带 v1.0.7 的 `X-LinkPick-Token` 本地安全令牌 主界面会自动刷新登录态；
+  - 登录窗口使用独立且持久的 WebView2 数据目录（`%LOCALAPPDATA%\LinkPick\CookieLogin` 不可写时回退到数据目录旁的 `CookieLogin`） 登录状态会被记住 下次打开无需重复登录；设置里提供「清除自动登录缓存」（只清除登录窗口状态 不影响已保存的 `cookies.txt`）；
+  - 原有手动导入 `cookies.txt` 保留；便携版与浏览器版没有桌面桥接 自动获取入口自动隐藏；
+  - 新增 2 项 `AutoCookieTests` 断言（共 70 项单元测试通过）；桌面安装版实测用哔哩哔哩登录窗口抓取匿名 Cookie 并带 CSRF 令牌保存成功 再次打开复用同一登录 profile
 
 ### v1.0.7（2026-12-28）
 
@@ -246,10 +258,10 @@ v1.0.7 追加：新增 `tests/test_security.py` 22 项安全回归测试（共 6
 ### v1.0.6（2026-12-28）
 
 - 新增**深色模式**（网页与 Windows 桌面安装版）：
-  - 页面右上角新增月亮 / 太阳主题按钮；首次使用跟随系统 `prefers-color-scheme`，手动切换后保存在 `localStorage`（键 `linkpick-theme`），刷新、重启与多标签页都会保持；也支持 `?theme=dark` / `?theme=light` 临时预览（手动切换后自动移除参数并持久化）；
-  - `web/app.css` 新增语义色板（`--on-ink`、`--on-accent`、`--shadow-color`）与完整的深色覆盖层：顶部导航、输入卡、解析预览与类型选项、任务队列、进度与状态徽标、视频 / 封面 / 音频 / 文案结果卡、空状态、使用说明卡片、设置弹窗、Cookie 区域、引擎列表与 Toast 均已适配；
-  - 桌面安装版：`LinkPick.exe` 通过 WebView2 WebMessage 接收主题，使用 DWM 切换原生深色标题栏，并同步窗口 / WebView2 背景与加载文字颜色，避免白闪；
-  - 新增 4 项 `ThemeAssetTests` 主题资源断言（共 46 项单元测试通过）；无头 Edge 验证了浅色 / 深色首页、深色结果卡、主题按钮切换 → localStorage → 刷新保持，以及 `?theme=` 覆盖与手动切换清参；用 v1.0.6 安装包完成静默安装、启动、真实提取与卸载复测。
+  - 页面右上角新增月亮 / 太阳主题按钮；首次使用跟随系统 `prefers-color-scheme` 手动切换后保存在 `localStorage`（键 `linkpick-theme`） 刷新 重启与多标签页都会保持；也支持 `?theme=dark` / `?theme=light` 临时预览（手动切换后自动移除参数并持久化）；
+  - `web/app.css` 新增语义色板（`--on-ink` `--on-accent` `--shadow-color`）与完整的深色覆盖层：顶部导航 输入卡 解析预览与类型选项 任务队列 进度与状态徽标 视频 / 封面 / 音频 / 文案结果卡 空状态 使用说明卡片 设置弹窗 Cookie 区域 引擎列表与 Toast 均已适配；
+  - 桌面安装版：`LinkPick.exe` 通过 WebView2 WebMessage 接收主题 使用 DWM 切换原生深色标题栏 并同步窗口 / WebView2 背景与加载文字颜色 避免白闪；
+  - 新增 4 项 `ThemeAssetTests` 主题资源断言（共 46 项单元测试通过）；无头 Edge 验证了浅色 / 深色首页 深色结果卡 主题按钮切换 → localStorage → 刷新保持 以及 `?theme=` 覆盖与手动切换清参；用 v1.0.6 安装包完成静默安装 启动 真实提取与卸载复测 
 
 ### v1.0.5（2026-12-27）
 

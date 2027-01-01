@@ -311,7 +311,7 @@ class ApiSecurityTests(_IsolatedConfig):
         self.assertEqual(status, 200)
         self.assertIn(f'<meta name="linkpick-token" content="{self.token}">', body)
         self.assertNotIn("__CSRF_TOKEN__", body)
-        self.assertIn("LinkPick <em>v1.0.7</em>", body)
+        self.assertIn("LinkPick <em>v1.0.8</em>", body)
 
     def test_api_token_and_content_type(self):
         status, _, data = self.request("POST", "/api/parse", {"input": ""})
@@ -336,7 +336,7 @@ class ApiSecurityTests(_IsolatedConfig):
         self.assertEqual(status, 403)
         status, _, data = self.request("GET", "/api/settings", headers={"X-LinkPick-Token": self.token})
         self.assertEqual(status, 200)
-        self.assertEqual(json.loads(data)["version"], "1.0.7")
+        self.assertEqual(json.loads(data)["version"], "1.0.8")
         self.assertFalse((self.root / "cookies.txt").exists())
 
     def test_cross_origin_cross_site_and_null_origin_rejected(self):

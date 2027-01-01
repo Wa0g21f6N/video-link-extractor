@@ -57,6 +57,7 @@
     <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
     <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.2 14.6A8.6 8.6 0 0 1 9.4 3.8a.9.9 0 0 0-1.2-1A9.8 9.8 0 1 0 21.2 15.8a.9.9 0 0 0-1-1.2z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></symbol>
     <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
+    <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15.5" r="3.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M10.5 13L20 3.5M16 7.5l2.6 2.6M18.4 5.1l2.1 2.1" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   </svg>
 
   <div class="page-grain" aria-hidden="true"></div>
@@ -212,7 +213,7 @@
   </main>
 
   <footer class="site-footer">
-    <div class="footer-brand"><span class="brand-mark small"><svg viewBox="0 0 24 24"><path d="M9.5 14.5l5-5M8.2 11.2l-2 2a3.4 3.4 0 0 0 4.8 4.8l2-2M15.8 12.8l2-2a3.4 3.4 0 0 0-4.8-4.8l-2 2" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/></svg></span><span>拾取 LinkPick <em>v1.0.7</em></span></div>
+    <div class="footer-brand"><span class="brand-mark small"><svg viewBox="0 0 24 24"><path d="M9.5 14.5l5-5M8.2 11.2l-2 2a3.4 3.4 0 0 0 4.8 4.8l2-2M15.8 12.8l2-2a3.4 3.4 0 0 0-4.8-4.8l-2 2" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/></svg></span><span>拾取 LinkPick <em>v1.0.8</em></span></div>
     <p>基于 yt-dlp · FFmpeg · gallery-dl 构建，感谢这些优秀的开源项目。</p>
     <p class="footer-fine">请仅提取你有权保存的公开内容，尊重原作者与平台规则。</p>
   </footer>
@@ -239,6 +240,30 @@
           <div><strong>点击选择或拖入 cookies.txt</strong><span>Netscape 格式 · 仅保存在本机 data/cookies.txt</span></div>
         </div>
         <div class="cookie-status" id="cookieStatus"></div>
+        <div class="cookie-auto" id="cookieAuto" hidden>
+          <div class="cookie-auto-head">
+            <button class="btn btn-ghost btn-sm" id="autoCookieBtn" type="button" aria-expanded="false" aria-controls="autoCookiePanel">
+              <svg class="ico sm"><use href="#i-key"></use></svg><span>自动登录获取 Cookies</span>
+            </button>
+            <span class="cookie-auto-note">打开平台登录窗口，登录后点击「保存 Cookies」即可自动抓取并合并保存。登录窗口会记住登录状态，下次无需重复登录。</span>
+          </div>
+          <div class="auto-cookie-panel" id="autoCookiePanel" hidden>
+            <button type="button" class="auto-cookie-btn" data-platform="youtube"><i class="pm" style="--pm:#ff1738">YT</i>YouTube</button>
+            <button type="button" class="auto-cookie-btn" data-platform="x"><i class="pm" style="--pm:#141414">X</i>X</button>
+            <button type="button" class="auto-cookie-btn" data-platform="instagram"><i class="pm" style="--pm:#e1306c">IG</i>Instagram</button>
+            <button type="button" class="auto-cookie-btn" data-platform="xiaohongshu"><i class="pm" style="--pm:#ff2442">红</i>小红书</button>
+            <button type="button" class="auto-cookie-btn" data-platform="bilibili"><i class="pm" style="--pm:#00a1d6">B</i>哔哩哔哩</button>
+            <button type="button" class="auto-cookie-btn" data-platform="douyin"><i class="pm" style="--pm:#181818">抖</i>抖音</button>
+            <button type="button" class="auto-cookie-btn" data-platform="weibo"><i class="pm" style="--pm:#e6162d">微</i>微博</button>
+            <button type="button" class="auto-cookie-btn" data-platform="tiktok"><i class="pm" style="--pm:#101010">TT</i>TikTok</button>
+            <button type="button" class="auto-cookie-btn" data-platform="doubao"><i class="pm" style="--pm:#3b5bfd">豆</i>豆包</button>
+          </div>
+          <div class="cookie-auto-foot" id="cookieAutoFoot" hidden>
+            <button type="button" class="text-btn auto-cookie-clear" id="clearCookieLogin" title="清除登录窗口保存的登录状态（不影响上方 cookies.txt）">
+              <svg class="ico sm"><use href="#i-trash"></use></svg>清除自动登录缓存
+            </button>
+          </div>
+        </div>
         <p class="field-help">可用浏览器扩展导出 cookies.txt（Netscape 格式）。不要在公开场合分享你的 cookies 文件；它相当于账号登录凭证。</p>
       </section>
 
